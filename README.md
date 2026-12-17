@@ -2,7 +2,43 @@
 
 [简体中文](README.zh-CN.md) · [Read the skill](SKILL.md) · [Contribute](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-**Delegate to a coding agent in Orca. Pick up with the same worker from a new chat.**
+**Install Orca Link in the coding agent you talk to, not as an Orca plugin.** If you use Codex in [Orca](https://orca.dev/) to delegate to Pi, only Codex needs the skill. You can pick up with the same Pi worker from a new chat.
+
+## Quick start
+
+**1. Check the prerequisites.** Install Orca, Git and Node.js (with `npx`). The agent you talk to must support Agent Skills and have access to the Orca CLI. Before delegating to Pi or another agent, install that tool and sign in.
+
+**2. Install once from any terminal.** No need to open a project folder or change Orca settings.
+
+```sh
+npx skills add fanaigc/orca-link -g
+```
+
+If prompted, select the agent you give instructions to (e.g. Codex). `-g` makes the skill available across projects for your user. No `AGENTS.md` edits or model configuration required.
+
+**3. Open your project in Orca and start a new Codex chat.** Try a preview first. This should not start Pi:
+
+> $orca-link I want Pi to check whether duplicate requests could issue two refunds. Show me the brief first. Don’t send it.
+
+Once you see the scope and acceptance checks, use plain language:
+
+> Ask Pi to run that review. Read only, no code changes.
+
+> Have the same Pi check what happens if both requests arrive at once.
+
+If the skill doesn’t activate automatically, prefix your message with `$orca-link` in Codex or select Orca Link from your client’s skills menu. Keep Orca’s built-in `orchestration` skill enabled.
+
+<details>
+<summary>Project-only install, manual setup, updates and removal</summary>
+
+- **One project:** run `npx skills add fanaigc/orca-link` without `-g` at the project root.
+- **Without npx:** extract the [source ZIP](https://github.com/fanaigc/orca-link/archive/refs/heads/main.zip), rename the folder containing `SKILL.md` to `orca-link`, and place it in your client’s skills directory, e.g. `~/.agents/skills/orca-link/`.
+- **Already using a symlink?** Keep it and pull updates in your checkout. Remove only the link to uninstall.
+- **Global Skills CLI install:** update with `npx skills update orca-link -g` or uninstall with `npx skills remove orca-link -g`. Open a fresh chat afterwards.
+
+</details>
+
+## See it in 42 seconds
 
 ![Two Codex chats delegate charges and refunds in parallel. New chats resume the same Pi workers and verify 33 tests.](assets/demo.gif)
 
@@ -10,62 +46,32 @@
 
 Reconstructed from real Orca CLI and Pi session logs, not a desktop recording. Prompts and commands are abbreviated and identifiers anonymized. The new chats named each feature and authorized the transfer without pasting session IDs.
 
-Start in any chat that can load this skill and use the Orca CLI. Advice never dispatches. Explicit choices take precedence. In an active conversation, repeated failures, risky decisions or tight limits can prompt a single suggestion. Say “stop suggesting” to mute it. No background monitoring.
+## Everyday use
 
-Orca Link is an independent [Agent Skill](https://agentskills.io/specification) for [Orca](https://orca.dev/). It turns your decisions into a focused task, picks up the right worker on follow-up, and checks what actually changed. Orca's [orchestration](https://orca.dev/docs/cli/orchestration) handles workers, workspaces, questions and completion messages. No additional daemon, gateway or API key for the skill.
+Orca Link is an independent community skill. You choose who works and what they can change. It prepares the brief, locates the original worker and checks the result. [Orca’s native orchestration](https://orca.dev/docs/cli/orchestration) handles dispatch and reporting. Keep small edits in the current chat.
 
-## First run
-
-[Install](#install) · [Preview](#try-it-without-sending-code) · [Resume](#resuming-parallel-tasks) · [Troubleshoot](#when-something-doesnt-work)
-
-Open a project in Orca. Your coordinator needs CLI access; the target agent must be installed and signed in. Only the coordinator needs this skill. No model profile is required. Start in a practice project: sending work shares task content with the target provider and may consume quota.
-
-| Say | Expect |
+| Intent | Say this to the coordinator |
 | --- | --- |
-| “Preview a refund handoff to Pi. Don't send.” | Scope and acceptance checks, no message |
-| “Have Pi implement idempotent refunds. Only touch refunds; test duplicate requests.” | One writer. A receipt is not acceptance. |
-| “Same Pi, add a cross-merchant test.” | A delta to the original task, not the entire conversation |
+| First live test | “Ask Pi to review the current diff against our plan. Read only. Report one reproducible issue or explain what's untested.” |
+| Implement | “Send the agreed plan to Pi. Only change the order service and tests. Check the result yourself.” |
+| Continue | “Ask the same Pi worker to cover retries after a timeout. Don't start a second implementation.” |
+| Compare | “Have AGY and Grok independently compare the two designs. No edits. Resolve disagreements against our requirements.” |
+| Stay local | “Do this yourself. Don't delegate.” |
 
-## Try it without sending code
+## Resuming parallel tasks
 
-After [installation](#install), paste this into the coordinator chat. The examples use Codex's `$orca-link` syntax; other clients can select the skill by name.
+Give charges and refunds distinct task titles and non-overlapping files. In a new conversation, try:
 
-> $orca-link Preview only, don't send. We decided to fix duplicate orders on the server, not by disabling the checkout button. Request IDs repeat across merchants. Keep the mobile API unchanged. What would you ask Pi to do?
+> $orca-link Find the Pi that implemented idempotent refunds here. Show the match without taking over.
 
-**The important part of the resulting brief:**
+Then: “The old coordinator is idle. Transfer only refunds to this chat and ask the original Pi for a cross-merchant test.” Binding changes Run ownership and can unbind other Runs from this chat. If the owner is active, delivery uncertain or the match ambiguous, verify before sending. Use separate chats for concurrent coordinators.
 
-> Scope retries to (merchant, request ID). Two attempts from merchant A with ID 42 return one order. Merchant B can still create its own order with ID 42. Keep the mobile API unchanged. Report the changed files and test results.
+**No match?** Provide a feature name, module path or prior receipt. The helper checks up to ten worker records and four Runs in the current workspace. It matches task title fragments without conversation indexing. Pagination, branches, duplicate names or other checkouts may require more evidence. A record does not guarantee a live session.
 
-No worker should start. The example shows the difference between passing along a topic and passing along a decision. **Preview is a prompt, not an Orca CLI flag.**
+## Advanced usage
 
-## Install
-
-The **coordinator** is the agent you talk to. A **worker** is an agent it asks to do a task. Only the coordinator needs Orca Link.
-
-1. Download or clone this project. If you unpacked a ZIP, rename the extracted directory to `orca-link`. Open a terminal in the directory containing `SKILL.md`.
-2. Choose **one** method: copy that directory into your client's skill folder, or link it with the commands below on macOS / Linux for clients that discover `~/.agents/skills/`.
-3. Reload skills or open a new coordinator chat. Look for **Orca Link** and try the preview above. Natural-language selection depends on the client.
-
-```sh
-mkdir -p "$HOME/.agents/skills"
-ln -s "$PWD" "$HOME/.agents/skills/"
-```
-
-The resulting path should be `~/.agents/skills/orca-link/SKILL.md`. If it already exists, inspect the installation rather than overwriting it. Check client-specific skill directories (such as `~/.codex/skills/` or `~/.claude/skills/`) if your client does not discover `~/.agents/skills/` directly.
-
-**Keep Orca's official `orchestration` skill intact:** do not delete or disable it during installation. Dispatched workers rely on `orchestration` (`ask`, `worker_done`), and `orca skills update` restores bundled skills. To make natural-language delegation route through Orca Link first without auto-triggering workers on ordinary coding, add two lines to your global `AGENTS.md` or `CLAUDE.md`:
-
-```markdown
-- Default to working locally here; only when I explicitly name another agent (or ask for capacity/recovery) load `orca-link` first before calling raw `orchestration`.
-- If you are a dispatched Orca worker (prompt has Task/Dispatch IDs), follow your brief and `orchestration` directly.
-```
-
-- **Update:** update the linked checkout, or refresh the copied folder. Reload the client.
-- **Uninstall:** remove only the link you created or the installed copy, not the source checkout. This does not stop running Orca workers.
-
-## When to use it
-
-For a small fix, stay in the current conversation. Use Orca Link for a second opinion, a bounded handoff, or a follow-up from another chat. Official skills run the work; Orca Link helps specify scope, writer, continuity and acceptance. It does not unlock models or guarantee lower costs.
+<details>
+<summary>Roles and shared designs</summary>
 
 ## Four-role workflow and shared spec
 
@@ -79,6 +85,11 @@ Speak naturally in one sentence; Orca Link applies only the requested single-ste
 Works in both directions: strong coordinator → specialist reviewer/implementer, or budget coordinator (e.g. DeepSeek) → strong architect + optional same-Dispatch final diff review.
 
 For each new design add `--new-task` to the architect role query. Keep `sharedArch.task` in the Orca brief; pass `--task KEY` to reuse `tasks/KEY/arch.md` across linked Git worktrees. No key selects legacy arch.md. Non-Git folders use their real path; old linked-checkout files remain accessible by explicit path.
+
+</details>
+
+<details>
+<summary>Model profiles and reasoning effort</summary>
 
 ## Optional local model profiles
 
@@ -100,25 +111,10 @@ python3 scripts/config.py show
 python3 scripts/config.py models --agent codex
 ```
 
-## Use it in a project
+</details>
 
-For real delegation, open the project in Orca and start the coordinator **inside that workspace** (for example, run `codex` in its terminal). Use an Orca build with `skills get orchestration` and supervised workers. Installing a skill alone doesn't connect a standalone desktop chat to Orca's mailbox.
-
-Sign in to the worker CLI you plan to use. Pi, AGY and Grok are examples, not required providers.
-
-| Intent | Say this to the coordinator |
-| --- | --- |
-| First live test | “Ask Pi to review the current diff against our plan. Read only. Report one reproducible issue or explain what's untested.” |
-| Implement | “Send the agreed plan to Pi. Only change the order service and tests. Check the result yourself.” |
-| Continue | “Ask the same Pi worker to cover retries after a timeout. Don't start a second implementation.” |
-| Compare | “Have AGY and Grok independently compare the two designs. No edits. Resolve disagreements against our requirements.” |
-| Stay local | “Do this yourself. Don't delegate.” |
-
-To opt in for a project without changing any global settings, tell the coordinator:
-
-> In this project Pi may handle independent coding and tests. Keep small edits and design decisions here. If Pi explicitly runs out of quota, finish the remaining work yourself.
-
-**What to expect:** A worker receives the brief and can access its assigned workspace, not the coordinator's full conversation. A follow-up tracks the latest matching Orca Dispatch and checks its new receipt; session recovery depends on the worker and Orca. The coordinator distinguishes a delivered prompt, a completed task and verified changes in your checkout.
+<details>
+<summary>Verifying the result</summary>
 
 ## Who verifies what
 
@@ -126,15 +122,10 @@ Prefer the simplest conforming change. Run focused checks while iterating; for h
 
 The coordinator checks the actual scope and independently verifies the highest-risk claim, digging deeper if needed. This division of work does not guarantee token savings. Measure coordinator uncached input, cached input and output separately from worker usage.
 
-## Resuming parallel tasks
+</details>
 
-Give charges and refunds distinct task titles and non-overlapping files. In a new conversation, try:
-
-> $orca-link Find the Pi that implemented idempotent refunds here. Show the match without taking over.
-
-Then: “The old coordinator is idle. Transfer only refunds to this chat and ask the original Pi for a cross-merchant test.” Binding changes Run ownership and can unbind other Runs from this chat. If the owner is active, delivery uncertain or the match ambiguous, verify before sending. Use separate chats for concurrent coordinators.
-
-**No match?** Provide a feature name, module path or prior receipt. The helper checks up to ten worker records and four Runs in the current workspace. It matches task title fragments without conversation indexing. Pagination, branches, duplicate names or other checkouts may require more evidence. A record does not guarantee a live session.
+<details>
+<summary>Checking capacity and past work</summary>
 
 ## Read-only lookup and limits
 
@@ -151,6 +142,8 @@ Then: “The old coordinator is idle. Transfer only refunds to this chat and ask
 Results depend on Run scope, index and pagination. Keep titles and IDs private. No chat bodies or account records are printed. Partial failures retain usable sections and exit nonzero. Expired, stale (>15 min) or unmatched limits are unknown. A launch preference is not a routed backend; never infer Pi's model or balance from `group/…`. Compare capability, relevant context, extra spend and reset windows. Never sum across providers. See [lookup](references/lookup.md).
 
 **Example:** “Have yesterday’s Pi find callers that depend on the old format. Locations and evidence only, no edits.” → “Return item two to the original author for a regression and fix.” Investigation never transfers edit rights. Check the latest receipt; clarify ambiguity, never silently rebind a Run.
+
+</details>
 
 ## When something doesn't work
 
