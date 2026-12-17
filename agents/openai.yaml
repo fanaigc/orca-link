@@ -1,0 +1,4 @@
+interface:
+  display_name: "Orca Link"
+  short_description: "Ask, delegate and resume with quota-aware advice"
+  default_prompt: "Use $orca-link to recommend who should handle this task and why. Do not send anything."

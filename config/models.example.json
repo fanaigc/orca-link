@@ -1,0 +1,38 @@
+{
+  "defaults": {
+    "explore": "pi",
+    "architect": "codex",
+    "review": "antigravity",
+    "implement": "pi"
+  },
+  "agents": {
+    "codex": {
+      "default": { "model": "gpt-6.2-sol", "effort": "medium" },
+      "explore": { "model": "gpt-6-luna", "effort": "low" },
+      "architect": { "model": "gpt-6.3-astra", "effort": "high" },
+      "review": { "model": "gpt-6.3-astra", "effort": "high" }
+    },
+    "antigravity": {
+      "default": { "model": "gemini-4-neon", "effort": "medium" },
+      "explore": { "model": "gemini-4-hydrogen", "effort": "low" },
+      "architect": { "model": "gemini-4-carbon", "effort": "high" },
+      "review": { "model": "gemini-4-neon", "effort": "xhigh" }
+    },
+    "claude": {
+      "default": { "model": "claude-sonnet-5-5", "effort": "medium" },
+      "explore": { "model": "claude-haiku-5-5", "effort": "low" },
+      "architect": { "model": "claude-opus-5-5", "effort": "high" },
+      "review": { "model": "claude-opus-5-5", "effort": "high" }
+    },
+    "grok": {
+      "default": { "model": "grok-4.7", "effort": "medium" },
+      "explore": { "model": "gpt-6-luna", "effort": "low" },
+      "architect": { "model": "grok-4.7", "effort": "high" },
+      "review": { "model": "grok-4.7", "effort": "high" }
+    },
+    "pi": {
+      "default": { "model": "deepseek/deepseek-v4.1-flash", "effort": "medium" },
+      "explore": { "model": "deepseek/deepseek-v4.1-flash", "effort": "low" }
+    }
+  }
+}
