@@ -14,7 +14,9 @@ Run in an Orca terminal with Git and Node.js 22.20+:
 npx skills add fanaigc/orca-link -g
 ```
 
-If prompted, select the agents you use. **Open a new chat in Orca and say:**
+See **Additional agents**? Clients listed under **Universal** are already covered. Press Space to toggle extra clients, then Enter to confirm.
+
+**Open a new chat in Orca and say:**
 
 > Ask Pi to review the refund logic. Read only, no edits.
 
@@ -39,27 +41,24 @@ Only the agent you delegate from needs Orca Link and access to the Orca CLI. Ins
 Reconstructed from real session logs, not a screen recording. At 00:21, new chats take over with permission after the original coordinators finish. No session IDs were pasted.
 
 <details>
-<summary>Claude Code or another agent can’t find Orca Link?</summary>
+<summary>Want to target Claude Code or another agent?</summary>
 
-Skip this if the skill already works. If **Claude Code** doesn’t detect the shared installation, link it on macOS or Linux without downloading it again:
+Use `-a` to skip the agent picker. For Claude Code:
 
 ```sh
-src="$HOME/.agents/skills/orca-link"
-dest="$HOME/.claude/skills"
-test -f "$src/SKILL.md" && mkdir -p "$dest" &&
-  test ! -e "$dest/orca-link" && ln -s "$src" "$dest/orca-link"
+npx skills add fanaigc/orca-link -g -a claude-code
 ```
 
-For another agent, replace only `.claude/skills` in `dest` with the path below. Keep `$HOME/`. Don’t overwrite an existing folder or link. Open a new chat afterwards.
+Replace `claude-code` with a name below, or specify several agents together, e.g. `-a codex pi`.
 
-| Agent | Fallback directory (relative to your home) |
+| Agent | `-a` |
 | --- | --- |
-| AGY (Antigravity CLI) | `.gemini/config/skills` |
-| Cursor | `.cursor/skills` |
-| Grok CLI | `.grok/skills` |
-| Windsurf | `.codeium/windsurf/skills` |
-| Qwen Code | `.qwen/skills` |
-| Trae | `.trae/skills` |
+| Codex | `codex` |
+| Pi | `pi` |
+| AGY (Antigravity CLI) | `antigravity-cli` |
+| Cursor | `cursor` |
+| Gemini CLI | `gemini-cli` |
+| OpenCode | `opencode` |
 
 </details>
 

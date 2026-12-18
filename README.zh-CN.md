@@ -14,7 +14,9 @@
 npx skills add fanaigc/orca-link -g
 ```
 
-如果提示选择客户端，选你常用的 Agent。**在 Orca 里新开对话，直接说：**
+看到 **Additional agents**？上方 **Universal** 已包含的客户端不用再选。用空格勾选或取消额外客户端，按 Enter 确认。
+
+**在 Orca 里新开对话，直接说：**
 
 > 让 Pi 检查退款逻辑，只读，不改代码。
 
@@ -39,27 +41,24 @@ npx skills add fanaigc/orca-link -g
 真实会话日志重绘，非桌面录屏。00:21 开始续接：原主控已空闲，用户明确授权接管，未提供旧会话 ID。
 
 <details>
-<summary>Claude Code 或其他 Agent 找不到 Orca Link？</summary>
+<summary>如何指定安装到 Claude Code 或其他 Agent？</summary>
 
-能正常使用就不用配置。**Claude Code** 若未识别共享目录，可在 macOS 或 Linux 上运行以下命令，链接已有安装，无需重新下载：
+用 `-a` 指定客户端，跳过选择列表。例如，安装到 Claude Code：
 
 ```sh
-src="$HOME/.agents/skills/orca-link"
-dest="$HOME/.claude/skills"
-test -f "$src/SKILL.md" && mkdir -p "$dest" &&
-  test ! -e "$dest/orca-link" && ln -s "$src" "$dest/orca-link"
+npx skills add fanaigc/orca-link -g -a claude-code
 ```
 
-其他 Agent 也找不到时，只需把 `dest` 中的 `.claude/skills` 换成下表对应的路径，保留 `$HOME/`。已有同名目录或链接时不要覆盖。完成后新开对话。
+换用其他 Agent，替换末尾的 `claude-code` 即可。也可以同时指定多个，例如 `-a codex pi`。
 
-| Agent | 备用目录（相对用户主目录） |
+| Agent | `-a` |
 | --- | --- |
-| AGY (Antigravity CLI) | `.gemini/config/skills` |
-| Cursor | `.cursor/skills` |
-| Grok CLI | `.grok/skills` |
-| Windsurf | `.codeium/windsurf/skills` |
-| Qwen Code | `.qwen/skills` |
-| Trae | `.trae/skills` |
+| Codex | `codex` |
+| Pi | `pi` |
+| AGY (Antigravity CLI) | `antigravity-cli` |
+| Cursor | `cursor` |
+| Gemini CLI | `gemini-cli` |
+| OpenCode | `opencode` |
 
 </details>
 
