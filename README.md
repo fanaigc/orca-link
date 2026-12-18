@@ -39,9 +39,9 @@ Only the agent you delegate from needs Orca Link and access to the Orca CLI. Ins
 Reconstructed from real session logs, not a screen recording. At 00:21, new chats take over with permission after the original coordinators finish. No session IDs were pasted.
 
 <details>
-<summary>Switched agents and can’t find Orca Link?</summary>
+<summary>Claude Code or another agent can’t find Orca Link?</summary>
 
-Codex, Pi and recent AGY versions normally read `~/.agents/skills/` directly. No reinstall needed. If Claude Code doesn’t see it, link the shared copy on macOS or Linux:
+Skip this if the skill already works. If **Claude Code** doesn’t detect the shared installation, link it on macOS or Linux without downloading it again:
 
 ```sh
 src="$HOME/.agents/skills/orca-link"
@@ -50,7 +50,16 @@ test -f "$src/SKILL.md" && mkdir -p "$dest" &&
   test ! -e "$dest/orca-link" && ln -s "$src" "$dest/orca-link"
 ```
 
-If AGY also needs a link, replace `.claude/skills` with `.gemini/config/skills`. Don’t overwrite an existing installation. Start a new chat afterwards.
+For another agent, replace only `.claude/skills` in `dest` with the path below. Keep `$HOME/`. Don’t overwrite an existing folder or link. Open a new chat afterwards.
+
+| Agent | Fallback directory (relative to your home) |
+| --- | --- |
+| AGY (Antigravity CLI) | `.gemini/config/skills` |
+| Cursor | `.cursor/skills` |
+| Grok CLI | `.grok/skills` |
+| Windsurf | `.codeium/windsurf/skills` |
+| Qwen Code | `.qwen/skills` |
+| Trae | `.trae/skills` |
 
 </details>
 

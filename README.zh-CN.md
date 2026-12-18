@@ -39,9 +39,9 @@ npx skills add fanaigc/orca-link -g
 真实会话日志重绘，非桌面录屏。00:21 开始续接：原主控已空闲，用户明确授权接管，未提供旧会话 ID。
 
 <details>
-<summary>换了 Agent 找不到 Orca Link？</summary>
+<summary>Claude Code 或其他 Agent 找不到 Orca Link？</summary>
 
-Codex、Pi 和新版 AGY 通常直接读取 `~/.agents/skills/`，不用重装。Claude Code 若未识别，可在 macOS 或 Linux 上把同一份 Skill 软链接到它的目录：
+能正常使用就不用配置。**Claude Code** 若未识别共享目录，可在 macOS 或 Linux 上运行以下命令，链接已有安装，无需重新下载：
 
 ```sh
 src="$HOME/.agents/skills/orca-link"
@@ -50,7 +50,16 @@ test -f "$src/SKILL.md" && mkdir -p "$dest" &&
   test ! -e "$dest/orca-link" && ln -s "$src" "$dest/orca-link"
 ```
 
-如果 AGY 也没识别，把上面的 `.claude/skills` 换成 `.gemini/config/skills`。已有同名目录时不要覆盖。完成后新开对话。
+其他 Agent 也找不到时，只需把 `dest` 中的 `.claude/skills` 换成下表对应的路径，保留 `$HOME/`。已有同名目录或链接时不要覆盖。完成后新开对话。
+
+| Agent | 备用目录（相对用户主目录） |
+| --- | --- |
+| AGY (Antigravity CLI) | `.gemini/config/skills` |
+| Cursor | `.cursor/skills` |
+| Grok CLI | `.grok/skills` |
+| Windsurf | `.codeium/windsurf/skills` |
+| Qwen Code | `.qwen/skills` |
+| Trae | `.trae/skills` |
 
 </details>
 
