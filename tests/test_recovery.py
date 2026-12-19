@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.status import recover
+from scripts.status import recover, workers
 
 
 class RecoveryTests(unittest.TestCase):
@@ -31,3 +31,63 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotIn("head", self.resolve({"a": None}, scope="bound"))
         self.assertNotIn("head", self.resolve({"a": None}, truncated=True))
         self.assertNotIn("head", self.resolve({"a": None, "b": None}, runs={"b":"run_b"}))
+
+    def test_cross_worktree_retry_never_selects_stale_failed_or_completed_head(self):
+        for prior_status in ("failed", "completed"):
+            worker_rows = [
+                {
+                    "runId": "run_r",
+                    "taskId": "task_2",
+                    "dispatchId": "ctx_2",
+                    "dispatchStatus": "completed",
+                    "projection": {
+                        "host": {"kind": "local"},
+                        "workspace": {"id": "repo::/child"},
+                        "provider": {"id": "pi", "model": "m"},
+                    },
+                },
+                {
+                    "runId": "run_r",
+                    "taskId": "task_1",
+                    "dispatchId": "ctx_1",
+                    "dispatchStatus": prior_status,
+                    "projection": {
+                        "host": {"kind": "local"},
+                        "workspace": {"id": "repo::/main"},
+                        "provider": {"id": "pi", "model": "m"},
+                    },
+                },
+            ]
+            with patch(
+                "scripts.status.read",
+                side_effect=[
+                    {"workers": worker_rows, "page": {}, "scope": {"source": "all"}},
+                    {"tasks": [{"id": "task_1", "title": "Refund"}]},
+                ],
+            ):
+                page = workers("/main", None)
+                self.assertEqual(page["crossWorktreeRuns"], ["run_r"])
+
+            with patch(
+                "scripts.status.read",
+                side_effect=[
+                    {"workers": worker_rows, "page": {}, "scope": {"source": "all"}},
+                    {"tasks": [{"id": "task_1", "title": "Refund"}]},
+                ],
+            ):
+                result = recover("/main", "refund")
+                self.assertNotIn("head", result)
+                self.assertTrue(result["crossWorktree"])
+                self.assertIn("hint", result)
+
+    def test_failed_head_is_not_auto_selected(self):
+        rows = [{"dispatchId": "ctx_1", "taskId": "task_1", "runId": "run_a"}]
+        tasks = [{"id": "task_1", "title": "Refund"}]
+        failed_assignment = {"runId": "run_a", "taskId": "task_1", "dispatchId": "ctx_1",
+                             "followUpOf": None, "status": "failed"}
+        with patch("scripts.status.workers", return_value={"items": rows, "scope": "all", "truncated": False}), \
+             patch("scripts.status.assignment", return_value=failed_assignment), \
+             patch("scripts.status.read", return_value={"tasks": tasks}):
+            result = recover("/project", "refund")
+            self.assertNotIn("head", result)
+            self.assertIn("hint", result)

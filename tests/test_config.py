@@ -93,7 +93,7 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertEqual(report["config"]["agents"]["codex"]["architect"]["source"], "project")
                 self.assertEqual(report["config"]["agents"]["codex"]["default"]["source"], "global")
                 self.assertEqual(report["unconfiguredInstalled"], ["pi"])
-                self.assertEqual(report["missingConfiguredAgents"], ["ghost"])
+                self.assertEqual(report["missingConfiguredAgents"], ["antigravity", "ghost"])
                 self.assertNotIn("private", str(report))
 
                 read.side_effect = RuntimeError("offline")
@@ -101,6 +101,20 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertFalse(partial["ok"])
                 self.assertEqual(partial["errors"], {"installed": "offline"})
                 self.assertIn("codex", partial["config"]["agents"])
+
+                global_cfg = cfg_home / "orca-link" / "models.json"
+                self.write_json(global_cfg, {
+                    "agents": {"pi": {"deep": {"model": "secret-model", "effort": "max"}}},
+                })
+                bad_slot = config.main(["show", "--worktree", f"path:{proj}"])
+                self.assertFalse(bad_slot["ok"])
+                err = bad_slot["errors"]["config"]
+                self.assertEqual(err["code"], "invalid_global_config_slot")
+                self.assertEqual(err["path"], str(global_cfg))
+                self.assertEqual(err["agent"], "pi")
+                self.assertEqual(err["slot"], "deep")
+                self.assertEqual(err["allowedSlots"], ["default", "explore", "architect", "review", "implement"])
+                self.assertNotIn("secret-model", str(bad_slot))
 
     @patch("scripts.status.read")
     def test_models_compact_projection_and_query_filter(self, read):
@@ -228,7 +242,23 @@ class ConfigHelperTests(unittest.TestCase):
                 ])
                 self.assertFalse(failed["ok"])
                 self.assertEqual(failed["error"], "invalid_global_config")
+                self.assertEqual(failed["path"], str(global_file))
                 self.assertEqual(global_file.read_text(encoding="utf-8"), "{corrupt")
+
+                self.write_json(global_file, {
+                    "agents": {"codex": {"deep": {"model": "secret-model"}}},
+                })
+                slot_failed = config.main([
+                    "set", "--agent", "codex", "--slot", "default",
+                    "--model", "gpt-6.3-astra", "--no-verify",
+                ])
+                self.assertFalse(slot_failed["ok"])
+                self.assertEqual(slot_failed["error"], "invalid_global_config_slot")
+                self.assertEqual(slot_failed["path"], str(global_file))
+                self.assertEqual(slot_failed["agent"], "codex")
+                self.assertEqual(slot_failed["slot"], "deep")
+                self.assertEqual(slot_failed["allowedSlots"], ["default", "explore", "architect", "review", "implement"])
+                self.assertNotIn("secret-model", str(slot_failed))
 
     @patch("scripts.status.read")
     def test_unset_and_pruning(self, read):

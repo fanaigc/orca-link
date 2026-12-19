@@ -81,6 +81,7 @@ class PackageTests(unittest.TestCase):
             "status", "worktree current", "agent installed", "agent models", "search",
             "orchestration worker-list", "orchestration task-list", "orchestration worker-show",
             "orchestration worker-start", "orchestration send",
+            "orchestration run-show", "orchestration run-use",
         ]
         for command in commands:
             with self.subTest(command=command):

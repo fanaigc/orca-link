@@ -1,15 +1,9 @@
 # Role: Architect
 
-For a new blueprint use `--role architect --new-task` once. Keep the returned
-`sharedArch.task` and path in the Orca task brief/receipt; use `--task KEY`
-for every revision, review and implementation across checkouts. Recover the
-key from the matching assignment, never the newest file. If ambiguous, ask.
-No key means legacy arch.md (read only unless explicitly selected). Never
-replace another task's file; one writer per key. Explicit user paths win.
-
+- **Task key discipline**: run `--role architect --new-task` once for a new blueprint and store `sharedArch.task` + `path` in the Orca receipt; reuse `--task KEY` for revisions, review, and implementation across checkouts (recover the key from the matching assignment, never the newest file; ask if ambiguous; no key = legacy `arch.md`, read-only unless explicitly chosen; one writer per key; explicit user paths win).
 - **Use for**: architecture blueprints and design contracts (supports both strong coordinator -> specialist and budget coordinator -> strong architect).
 - **Placement & rights**: `--worktree current`; read-only on source/business code (write only the designated shared architecture file, or return the blueprint for the coordinator to save).
-- **Shared spec**: use the user's explicit project path if named; otherwise use `sharedArch.path` from `status.py --role architect` (inline via `--spec-file` when sending to remote `--on` hosts). Never write secrets or chat histories into it.
+- **Shared spec**: use the user's explicit project path if named; otherwise use `sharedArch.path` from `python3 <skill-dir>/scripts/status.py --worktree path:/absolute/project --role architect --new-task` (or `--task KEY` for revisions; inline via `--spec-file` when sending to remote `--on` hosts). Never write secrets or chat histories into it.
 - **Required deliverable**:
   - Design structure and key trade-offs.
   - Affected files and interface contracts.

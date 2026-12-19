@@ -53,9 +53,11 @@ def read_scope_file(cfg_path, scope):
         with open(cfg_path, encoding="utf-8") as fh:
             raw = json.load(fh)
     except (OSError, ValueError):
-        raise ConfigError(f"invalid_{scope}_config")
+        raise ConfigError(f"invalid_{scope}_config", {"path": cfg_path})
     try:
-        return st.validate_config_data(raw, scope)
+        return st.validate_config_data(raw, scope, path=cfg_path)
+    except st.ConfigValidationError as exc:
+        raise ConfigError(exc.code, exc.details)
     except RuntimeError as exc:
         raise ConfigError(str(exc))
 
@@ -84,6 +86,8 @@ def canonical_payload(defaults, agents, scope):
         payload["agents"] = clean_agents
     try:
         st.validate_config_data(payload, scope)
+    except st.ConfigValidationError as exc:
+        raise ConfigError(exc.code, exc.details)
     except RuntimeError as exc:
         raise ConfigError(str(exc))
     return payload
@@ -205,8 +209,9 @@ def cmd_show(args, parser):
     if "installed" in report and "config" in report:
         installed_set = set(report["installed"])
         configured_agents = set(report["config"]["agents"].keys())
+        default_agents = {entry["agent"] for entry in report["config"]["defaults"].values()}
         report["unconfiguredInstalled"] = [a for a in report["installed"] if a not in configured_agents]
-        report["missingConfiguredAgents"] = sorted(configured_agents - installed_set)
+        report["missingConfiguredAgents"] = sorted((configured_agents | default_agents) - installed_set)
     return {"ok": "errors" not in report, **report}
 
 

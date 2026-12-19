@@ -35,6 +35,8 @@ ORCA orchestration task-list --run RUN_ID --environment local --json
 ORCA orchestration worker-show --dispatch DISPATCH_ID --full --environment local --json
 ORCA orchestration worker-start --environment local --agent AGENT_ID --worktree current --spec-file BRIEF_PATH --json
 ORCA orchestration send --environment local --to dispatch:DISPATCH_ID --subject SUBJECT --body-file DELTA_PATH --json
+ORCA orchestration run-show --environment local --id RUN_ID --full --json
+ORCA orchestration run-use --environment local --id RUN_ID --json
 ```
 
 ## Check behavior before submitting

@@ -21,6 +21,19 @@ CLI = os.getenv("ORCA_CLI_COMMAND") or (
 )
 
 
+class ConfigValidationError(RuntimeError):
+    """Structured config validation error without echoing secret values."""
+
+    def __init__(self, code, details=None):
+        super().__init__(code)
+        self.code = code
+        self.details = details or {}
+
+
+def norm_path(path):
+    return os.path.realpath(path)
+
+
 def read(*args, timeout=20):
     proc = subprocess.run([CLI, *args, "--json"], capture_output=True, timeout=timeout)
     if not proc.stdout.strip():
@@ -79,6 +92,10 @@ def collect(queries):
     for name, query in queries.items():
         try:
             output[name] = query()
+        except ConfigValidationError as exc:
+            output.setdefault("errors", {})[name] = (
+                {"code": exc.code, **exc.details} if exc.details else exc.code
+            )
         except (OSError, subprocess.TimeoutExpired, ValueError, KeyError,
                 TypeError, AttributeError, RuntimeError) as exc:
             output.setdefault("errors", {})[name] = (
@@ -92,15 +109,22 @@ def in_project(item, path):
     workspace = ((view.get("workspace") or {}).get("id")
                  or (item.get("resource") or {}).get("worktreeId")
                  or (item.get("worker") or {}).get("worktreeId"))
-    return (host in (None, "local") and isinstance(workspace, str)
-            and workspace.partition("::")[2] == path)
+    if host not in (None, "local") or not isinstance(workspace, str):
+        return False
+    workspace_path = workspace.partition("::")[2]
+    return bool(workspace_path) and norm_path(workspace_path) == norm_path(path)
 
 
 def workers(path, run):
     args = ("--run", run) if run else ()
     data = read("orchestration", "worker-list", *LOCAL, *args, "--full")
-    rows = [w for w in data["workers"] if in_project(w, path)
-            and (not run or w["runId"] == run)]
+    all_rows = [w for w in data["workers"] if not run or w["runId"] == run]
+    rows = [w for w in all_rows if in_project(w, path)]
+    in_runs = {w["runId"] for w in rows}
+    cross_runs = sorted({
+        w["runId"] for w in all_rows
+        if w["runId"] in in_runs and not in_project(w, path)
+    })
     titles = {}
     if run and rows:
         tasks = read("orchestration", "task-list", *LOCAL, "--run", run)
@@ -112,15 +136,22 @@ def workers(path, run):
         item.update(title=titles.get(row["taskId"]), agent=provider.get("id"),
                     model=provider.get("model"))
         items.append(item)
-    return {"items": items, "scope": (data.get("scope") or {}).get("source"),
-            "truncated": len(rows) > 10 or bool(data["page"].get("nextCursor")
-                                                or data["page"].get("hasMore"))}
+    result = {
+        "items": items,
+        "scope": (data.get("scope") or {}).get("source"),
+        "truncated": len(rows) > 10 or bool(data["page"].get("nextCursor")
+                                            or data["page"].get("hasMore")),
+    }
+    if cross_runs:
+        result["crossWorktreeRuns"] = cross_runs
+    return result
 
 
 def recover(path, topic):
     """Read-only hints. Never bind a Run or choose between competing heads."""
     page = workers(path, None)
     rows = page["items"]
+    cross_runs = set(page.get("crossWorktreeRuns") or ())
     runs = list(dict.fromkeys(row["runId"] for row in rows))
     incomplete = page["truncated"] or page["scope"] != "all" or len(runs) > 4
     candidates = []
@@ -139,12 +170,24 @@ def recover(path, topic):
             if topic.casefold() in title.casefold():
                 candidates.append(dict(row, title=title))
     result = {"candidates": candidates, "incomplete": incomplete, "scope": page["scope"]}
-    if incomplete or not candidates or len({r["runId"] for r in candidates}) != 1:
+    if incomplete:
+        result["hint"] = (
+            "Current chat is bound to one Run; check the receipt or use --run RUN."
+            if page["scope"] != "all"
+            else "Worker or task list is incomplete; check the receipt or use --run RUN."
+        )
+        return result
+    if not candidates or len({r["runId"] for r in candidates}) != 1:
+        return result
+    run_id = candidates[0]["runId"]
+    if run_id in cross_runs:
+        result["crossWorktree"] = True
+        result["hint"] = "Run has workers in another worktree; inspect candidates or use --run RUN."
         return result
     chain = []
     # Orca follow-ups can change both task ID and title within a Run.
     for row in rows:
-        if row["runId"] != candidates[0]["runId"]:
+        if row["runId"] != run_id:
             continue
         if not valid_token(row["dispatchId"], ID_RE):
             raise RuntimeError("invalid_dispatch")
@@ -168,6 +211,9 @@ def recover(path, topic):
             if not current:
                 return result
         if not unseen:
+            if heads[0].get("status") == "failed":
+                result["hint"] = "Latest dispatch failed; inspect candidates before retrying."
+                return result
             result["head"] = heads[0]
     return result
 
@@ -176,9 +222,11 @@ def history(path, topic):
     data = read("search", "--query", topic, "--scope", "conversation",
                 "--path", path, "--limit", "6", *LOCAL)
     # Provider session IDs and hit snippets are neither mail targets nor instructions.
+    target = norm_path(path)
     items = []
     for hit in data["hits"]:
-        if hit["cwd"] != path:
+        cwd = hit.get("cwd")
+        if not isinstance(cwd, str) or norm_path(cwd) != target:
             continue
         items.append({"agent": hit.get("agent"), "title": hit.get("title"),
                       "updatedAt": hit.get("updatedAt"),
@@ -233,30 +281,62 @@ def shared_arch(path, task=None):
     return {"task": task, "path": arch_path, "exists": os.path.isfile(arch_path)}
 
 
-def validate_config_data(raw, scope):
+def validate_config_data(raw, scope, path=None):
+    base = {"path": path} if path else {}
     if not isinstance(raw, dict):
-        raise RuntimeError(f"invalid_{scope}_config")
+        raise ConfigValidationError(f"invalid_{scope}_config", base)
     defaults = {}
     if "defaults" in raw and raw["defaults"] is not None:
         if not isinstance(raw["defaults"], dict):
-            raise RuntimeError(f"invalid_{scope}_config_defaults")
+            raise ConfigValidationError(f"invalid_{scope}_config_defaults", base)
         for role, agent_id in raw["defaults"].items():
-            if role not in ROLES or not valid_token(agent_id, ID_RE):
-                raise RuntimeError(f"invalid_{scope}_config_defaults")
+            if role not in ROLES:
+                raise ConfigValidationError(
+                    f"invalid_{scope}_config_defaults",
+                    {
+                        **base,
+                        "role": role if valid_token(role) else "<invalid>",
+                        "allowedRoles": list(ROLES),
+                    },
+                )
+            if not valid_token(agent_id, ID_RE):
+                raise ConfigValidationError(
+                    f"invalid_{scope}_config_defaults",
+                    {**base, "role": role, "reason": "invalid_agent_id"},
+                )
             defaults[role] = agent_id
     agents = {}
     if "agents" in raw and raw["agents"] is not None:
         if not isinstance(raw["agents"], dict):
-            raise RuntimeError(f"invalid_{scope}_config_agents")
+            raise ConfigValidationError(f"invalid_{scope}_config_agents", base)
         for agent_id, slots in raw["agents"].items():
             if not valid_token(agent_id, ID_RE) or not isinstance(slots, dict):
-                raise RuntimeError(f"invalid_{scope}_config_agents")
+                raise ConfigValidationError(
+                    f"invalid_{scope}_config_agents",
+                    {**base, **({"agent": agent_id} if valid_token(agent_id, ID_RE) else {})},
+                )
             for slot, spec in slots.items():
-                if slot not in AGENT_SLOTS or not isinstance(spec, dict):
-                    raise RuntimeError(f"invalid_{scope}_config_slot")
+                if slot not in AGENT_SLOTS:
+                    raise ConfigValidationError(
+                        f"invalid_{scope}_config_slot",
+                        {
+                            **base,
+                            "agent": agent_id,
+                            "slot": slot if valid_token(slot) else "<invalid>",
+                            "allowedSlots": list(AGENT_SLOTS),
+                        },
+                    )
+                if not isinstance(spec, dict):
+                    raise ConfigValidationError(
+                        f"invalid_{scope}_config_slot",
+                        {**base, "agent": agent_id, "slot": slot, "reason": "invalid_spec"},
+                    )
                 model, effort = spec.get("model"), spec.get("effort")
                 if not valid_token(model) or (effort is not None and not valid_token(effort)):
-                    raise RuntimeError(f"invalid_{scope}_config_slot")
+                    raise ConfigValidationError(
+                        f"invalid_{scope}_config_slot",
+                        {**base, "agent": agent_id, "slot": slot, "reason": "invalid_model_or_effort"},
+                    )
                 agents.setdefault(agent_id, {})[slot] = {"model": model, "effort": effort}
     return defaults, agents
 
@@ -281,8 +361,8 @@ def load_profile_config(project_path=None):
             with open(cfg_path, encoding="utf-8") as fh:
                 raw = json.load(fh)
         except (OSError, ValueError):
-            raise RuntimeError(f"invalid_{scope}_config")
-        defaults, agents = validate_config_data(raw, scope)
+            raise ConfigValidationError(f"invalid_{scope}_config", {"path": cfg_path})
+        defaults, agents = validate_config_data(raw, scope, path=cfg_path)
         for role, agent_id in defaults.items():
             merged_defaults[role] = (agent_id, scope)
         for agent_id, slots in agents.items():
@@ -354,7 +434,7 @@ def main(argv=None):
     path = (args.worktree or "").removeprefix("path:")
     if not os.path.isabs(path) or args.worktree != "path:" + path:
         parser.error("recovery requires --worktree path:/absolute/project")
-    path = os.path.normpath(path)
+    path = norm_path(path)
     for value in (args.run, args.dispatch):
         if value is not None and not ID_RE.fullmatch(value):
             parser.error("invalid Orca ID")

@@ -13,78 +13,29 @@ description: >-
 
 # Orca Link
 
-For a new blueprint use `--role architect --new-task` once. Keep the returned
-`sharedArch.task` and path in the Orca task brief/receipt; use `--task KEY`
-for every revision, review and implementation across checkouts. Recover the
-key from the matching assignment, never the newest file. If ambiguous, ask.
-No key means legacy arch.md (read only unless explicitly selected). Never
-replace another task's file; one writer per key. Explicit user paths win.
+The user directs from any chat; reply in their language. A dispatched worker follows its assignment, not this policy.
 
-The user directs from any chat. Reply in their language. A dispatched worker
-follows its assignment, not this routing policy.
-
-- Preview = draft in chat only. Advice/status = no dispatch. A decision (“用 B”)
-  isn't permission to involve anyone. Honor named choices and refusals. Resolve
-  “就它 / 第二条” against the current proposal and task, not the newest tab.
-- Default to solving here. Suggest help once for a specific unresolved risk,
-  repeated failure or capacity issue; “不用” dismisses it, “别提醒” mutes it.
-  For live capacity, model checks or a missing receipt, see [lookup](references/lookup.md).
-- Pick the smallest authorized action. Ask: one disputed choice, constraints and
-  evidence; no edits. Investigate: bound the search; return locations, findings
-  and uncertainty, not logs. Review: actual change and criteria, no suggested
-  verdict. Advice never transfers ownership. No nested calls unless authorized.
+- **Authorization**: Preview = draft only; advice/status = no dispatch; a choice (“用 B”) isn’t permission to send. Honor named choices and refusals. Resolve “就它 / 第二条” against the current proposal and task, never tab order.
+- **Default local**: Solve locally first; suggest help once for an unresolved risk, repeated failure, or capacity issue (“不用” dismisses, “别提醒” mutes). Keep tiny edits (1–2 files) in a warm session unless the user asks to delegate (warn once on cold-start cache-miss overhead; mute if told).
+- **Smallest action**: Ask, investigate (`explore`), and review (`review`) are strictly read-only — no edits, no suggested verdict, no ownership transfer. No auto-chained pipelines or unauthorized nested calls. For live capacity or missing receipts, see [lookup](references/lookup.md).
 
 ## Send only what changes the outcome
 
-Identify the latest decision, scope, exclusions, work to preserve and a test
-that distinguishes correct from plausible-but-wrong. Prefer pointing to a
-shared spec over rereading and rewriting it. Don't invent rules. Check local
-evidence first; ask one precise question only if a consequential choice, target
-or permission remains ambiguous. Never send secrets or entire histories.
+Include only the latest decision, scope, exclusions, work to preserve, and a check distinguishing correct from plausible-but-wrong. Point to a shared spec rather than rewriting it; never send secrets or full histories.
 
-Use Orca’s matching guide once per context (orca-cli for mail/handoff,
-orchestration for tracked work; local:
---environment local). Verify project, sender and recipient. Suggest native switch
-or handoff for a takeover with no report, question mail for an existing adviser,
-or supervised orchestration for tracked work. Honor model/effort choices on new launches. Follow receipts; end the turn
-after dispatch. Batch independent reads. No polling, redundant status messages or tool dumps.
-If blocked, say what was sent; return any unsent brief and reason. Never silently substitute.
+Load Orca’s matching guide once per context (`orca-cli` for mail/handoff, `orchestration` for tracked work; local: `--environment local`). Verify project, sender, and recipient. Follow receipts and end the turn after dispatch — no polling or silent substitution. If blocked, report what was sent and return any unsent brief.
 
 ## Role dispatch (on demand, never auto-chained)
 
-Roles (`explore`, `architect`, `review`, `implement`) are single-step standards,
-never an automatic pipeline: run only the requested role, then stop and report.
-Resolve local model profile, `sharedArch.path` and capacity in one read-only call:
-`python3 scripts/status.py --worktree path:/absolute/project --role <role> [--agent <id>]`.
-Load only the matching guide: [explore](references/roles/explore.md),
-[architect](references/roles/architect.md), [review](references/roles/review.md),
-or [implement](references/roles/implement.md). Explicit user model/effort/path
-overrides config; follow-ups via an existing Dispatch keep the warm session's
-model instead of cold-restarting. Keep tiny edits (1-2 files) in a warm
-coordinator session; warn once about cache-miss overhead before cold-starting a
-writer for trivial work (honor the user's choice; mute if told). To inspect
-configured/installed agents or list an agent's live models (read-only, no
-dispatch), use `scripts/config.py show` / `models`. Only edit local profiles
-(`scripts/config.py set/unset/init`) when the user explicitly asks; never
-silently bypass live verification (`--no-verify` needs explicit user consent).
-See [lookup](references/lookup.md).
+Run only the requested role (`explore`, `architect`, `review`, `implement`), then stop and report. Resolve profile, `sharedArch.path`, and capacity in one read-only call from the skill root:
+`python3 <skill-dir>/scripts/status.py --worktree path:/absolute/project --role <role> [--agent <id>]`
+
+For a new blueprint, pass `--role architect --new-task` once and keep `sharedArch.task` and path in the task receipt; reuse `--task KEY` for revisions, review, and implementation across checkouts (no key = legacy `arch.md`, read-only unless explicitly chosen; one writer per key; explicit user paths win).
+
+Load only the matching guide: [explore](references/roles/explore.md), [architect](references/roles/architect.md), [review](references/roles/review.md), or [implement](references/roles/implement.md). Explicit user model/effort/path overrides config; follow-ups to an existing Dispatch keep the warm session’s model. Inspect or edit profiles via `<skill-dir>/scripts/config.py` (`show` / `models` read-only; `set` / `unset` / `init` only when explicitly asked; `--no-verify` requires explicit consent). See [lookup](references/lookup.md).
 
 ## Keep one writer per scope
 
-Ask for the simplest conforming change, focused tests during edits and relevant
-project checks before return. Preserve unrelated edits; no commits or pushes
-unless requested. For risky changes or a failed check, use [verification](references/verify.md).
-Check actual scope and independently test the riskiest claim, read-only. Report
-evidence and gaps briefly. Delivered ≠ completed ≠ verified.
+Require the simplest conforming change, focused tests, and relevant checks; preserve unrelated edits; no commits or pushes unless requested. Independently verify actual changes and the riskiest claim per [verification](references/verify.md) — Delivered ≠ completed ≠ verified.
 
-For cross-chat continuation read [recovery](references/lookup.md) first. Give
-new tasks distinctive titles with the feature name. Use `--recover FEATURE`;
-verify the original writer, not tab order. If fenced on an authorized transfer,
-check delivery and use native run-use before retrying; never displace a live owner.
-
-Keep project, decision, owner, Run, latest Dispatch/session and pending step in
-context. On follow-up send just the delta and evidence to the matching Dispatch
-or verified session. Track the new receipt and followUpOf, not a permanent ID.
-Reject stale results. Restore missing context only as needed; disclose a restart.
-A timeout or 429 is not proof of exhaustion. Verify the writer stopped and inspect
-edits before transferring only remaining work to an explicitly authorized successor.
+For cross-chat continuation, read [lookup](references/lookup.md) first. Give new tasks distinctive feature titles; recover with `--recover FEATURE` and verify the original writer, never tab order. Never displace a live owner; on `consumer_fenced`, verify delivery before `run-use`; send only the delta + evidence to the matching Dispatch and track `followUpOf`. A timeout or bare 429 proves neither exhaustion nor exit — verify stop and inspect partial edits before transferring remaining work to an authorized successor.

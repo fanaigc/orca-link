@@ -123,6 +123,21 @@ class RecoveryTests(unittest.TestCase):
                     main(args)
         read.assert_not_called()
 
+    def test_symlink_worktree_normalization(self, read):
+        with tempfile.TemporaryDirectory() as tmp:
+            real_proj = Path(tmp) / "real_proj"
+            real_proj.mkdir()
+            link_proj = Path(tmp) / "link_proj"
+            link_proj.symlink_to(real_proj)
+            read.side_effect = [
+                {"workers": [self.worker(path=str(real_proj))], "page": {}, "scope": {"source": "all"}},
+                {"hits": [{"agent": "pi", "cwd": str(real_proj),
+                           "structuredSession": {"sessionId": "chat_sym"}}], "page": {}},
+            ]
+            report = main(["--worktree", f"path:{link_proj}", "--find", "sym"])
+            self.assertEqual(len(report["workers"]["items"]), 1)
+            self.assertEqual(report["history"]["items"][0]["chatId"], "chat_sym")
+
 
 class RoleResolutionTests(unittest.TestCase):
     @staticmethod
@@ -268,6 +283,19 @@ class RoleResolutionTests(unittest.TestCase):
                     self.assertIn("resolved", report.get("errors", {}))
                     self.assertIn("sharedArch", report)
                     self.assertEqual(report["installed"], ["codex"])
+
+                self.write_json(cfg_file, {
+                    "agents": {"codex": {"deep": {"model": "secret-val", "effort": "high"}}},
+                })
+                read.side_effect = [{"agents": [{"id": "codex"}]}, {"rateLimits": {}}]
+                slot_err = main(["--worktree", f"path:{proj}", "--role", "architect"])
+                err = slot_err["errors"]["resolved"]
+                self.assertEqual(err["code"], "invalid_global_config_slot")
+                self.assertEqual(err["path"], str(cfg_file))
+                self.assertEqual(err["agent"], "codex")
+                self.assertEqual(err["slot"], "deep")
+                self.assertEqual(err["allowedSlots"], ["default", "explore", "architect", "review", "implement"])
+                self.assertNotIn("secret-val", str(slot_err))
 
                 self.write_json(cfg_file, {
                     "secret": "private",
