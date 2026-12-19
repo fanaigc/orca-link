@@ -8,7 +8,7 @@
 
 ## Install once for all projects
 
-Run in an Orca terminal with Git and Node.js 22.20+:
+Run in an Orca terminal with Git and Node.js 22.20+ (Python 3.10+ recommended for quota, model profile, and recovery helpers):
 
 ```sh
 npx skills add fanaigc/orca-link -g
@@ -38,27 +38,27 @@ Then open a new chat. For removal and update checks, see the [skills commands](h
 
 | Goal | Say |
 | --- | --- |
+| Recommend | Check who has quota and recommend who should handle the refund design. Do not send anything. |
 | Investigate | Have Pi check the refund failure logs. Return locations and findings only. |
 | Design | Ask Codex to design idempotent refunds. No code changes yet. |
-| Review | Ask AGY to review the plan for concurrent refunds. Suggestions only. |
+| Review spec | Ask AGY for a deep review of the refund plan, focusing on concurrency. Suggestions only. |
 | Revise | I accept the second suggestion. Have the same AGY apply it to the original plan. |
 | Implement | Have Pi implement the agreed plan in refunds only. Test duplicate requests. |
+| Review diff | Ask AGY to review the uncommitted refund diff for race conditions. Read only. |
 | Resume in a new chat | Find yesterday’s Pi refund task. Show me the match before taking over. |
+| Configure models | Show my configured models and live models for AGY, then update its deep profile. |
 
-Questions, investigations and reviews return messages. A design for handoff goes into one shared spec, in the document you name or the local cache. Asking a reviewer to revise it makes them the new author. You can also skip the spec and delegate coding directly.
+Questions, investigations and reviews stay read-only and return messages. A design for handoff goes into one shared spec—your named document or the local cache, verified by revision hash. Asking a reviewer to revise it switches that same worker to spec scope. You can also skip the spec and delegate coding directly.
 
 Only the coordinator needs Orca Link and access to the Orca CLI. Install and sign in to the worker you want to use. Delegation shares task content with its provider and may consume quota.
 
-**No configuration required for ordinary work.** Ask for a deep investigation
-without granting edits, or have the same worker continue with just the changes.
-Optional `default` and `deep` [profiles](references/lookup.md) apply to new
-workers only. Existing role profiles remain supported.
+**No configuration required for ordinary work.** Write modes (`readonly`, `spec`, `code`) and model tiers (`default`, `deep`) are independent: say “Have AGY do a deep read-only investigation”, then “Have the same AGY fix it and add tests”—the follow-up reuses the original session. To customize tiers, ask your coordinator to inspect or edit [model profiles](references/lookup.md) (`~/.config/orca-link/models.json` or project `.orca-link.json`); it validates models and effort levels live against Orca. Existing role profiles remain supported.
 
-## 42-second demo: parallel tasks, new chats, same workers
+## 28-second demo: design, review, implement, resume across chats
 
-![Two Codex chats delegate charges and refunds. New chats resume the original Pi workers and verify 33 tests.](assets/demo.gif)
+![Orca Link workflow: Codex designs a shared refund spec, AGY reviews read-only then revises it, Pi implements it, and a new chat recovers the same Pi without session IDs.](assets/demo.gif)
 
-Reconstructed from real session logs, not a screen recording. At 00:21, new chats take over with permission after the original coordinators finish. No session IDs were pasted.
+Animated workflow walkthrough based on Orca Link’s protocol: quota-aware delegation, read-only review switching to spec revision, revision-pinned implementation, and permissioned cross-chat takeover after the original coordinator goes idle—without pasting session IDs.
 
 <details>
 <summary>Want to target Claude Code or another agent?</summary>
@@ -79,6 +79,8 @@ Replace `claude-code` with a name below, or specify several agents together, e.g
 | Cursor | `cursor` |
 | Gemini CLI | `gemini-cli` |
 | OpenCode | `opencode` |
+
+Note: `-a` values are `npx skills` targets for the coordinator. Worker IDs used in Orca CLI and model profiles (such as `codex`, `pi`, `antigravity`, `claude`, `grok`) come from `orca agent installed`.
 
 </details>
 
