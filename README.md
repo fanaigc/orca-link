@@ -54,7 +54,7 @@ Only the coordinator needs Orca Link and access to the Orca CLI. Install and sig
 
 **No configuration required for ordinary work.** Write modes (`readonly`, `spec`, `code`) and model tiers (`default`, `deep`) are independent: say “Have AGY do a deep read-only investigation”, then “Have the same AGY fix it and add tests”—the follow-up reuses the original session. To customize tiers, ask your coordinator to inspect or edit [model profiles](references/lookup.md) (`~/.config/orca-link/models.json` or project `.orca-link.json`); it validates models and effort levels live against Orca. Existing role profiles remain supported.
 
-## 28-second demo: design, review, implement, resume across chats
+## 40-second demo: design, review, implement, resume across chats
 
 ![Orca Link workflow: Codex designs a shared refund spec, AGY reviews read-only then revises it, Pi implements it, and a new chat recovers the same Pi without session IDs.](assets/demo.gif)
 

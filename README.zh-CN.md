@@ -54,7 +54,7 @@ npx skills update orca-link -g
 
 **日常使用无需配置。** 权限边界（`readonly` / `spec` / `code`）与模型档位（`default` / `deep`）相互独立：可以先说“让 AGY 深入排查，只读”，再说“让刚才的 AGY 修复并补测试”，续接沿用原会话。需要自定义两档模型时，直接让主控查看或修改 [模型配置](references/lookup.md)（全局 `~/.config/orca-link/models.json` 或项目 `.orca-link.json`），会自动向 Orca 实时校验可用模型与 effort 档位。旧角色配置仍可用。
 
-## 28 秒演示：设计、评审写回、实现与跨对话续接
+## 40 秒演示：设计、评审写回、实现与跨对话续接
 
 ![Orca Link 完整协作演示：Codex 写共享退款方案、AGY 只读深审后切权限写回、Pi 按定稿实现、新对话免会话 ID 找回原 Pi 补并发测试](assets/demo-zh.gif)
 
