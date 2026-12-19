@@ -22,6 +22,16 @@ npx skills add fanaigc/orca-link -g
 
 没自动触发？在 Codex 里加上 `$orca-link` 前缀，或从客户端技能菜单选择 Orca Link。
 
+## 更新
+
+GitHub 上的新版本不会自动装到本机。运行：
+
+```sh
+npx skills update orca-link -g
+```
+
+然后新开对话。卸载和检查更新见 [skills 命令说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)。
+
 ## 还可以这样说
 
 | 想做什么 | 直接说 |
@@ -62,4 +72,4 @@ npx skills add fanaigc/orca-link -g -a claude-code
 
 </details>
 
-[模型配置与任务查找](references/lookup.md) · [更新与卸载](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
+[模型配置与任务查找](references/lookup.md) · [skills 命令说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)

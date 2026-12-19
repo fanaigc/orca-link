@@ -22,6 +22,16 @@ See **Additional agents**? Clients listed under **Universal** are already covere
 
 If the skill doesn’t activate, prefix your message with `$orca-link` in Codex or select Orca Link from your client’s skills menu.
 
+## Update
+
+A new GitHub version does not install itself. Run:
+
+```sh
+npx skills update orca-link -g
+```
+
+Then open a new chat. For removal and update checks, see the [skills commands](https://github.com/vercel-labs/skills/blob/main/docs/commands.md).
+
 ## More examples
 
 | Goal | Say |
@@ -62,4 +72,4 @@ Replace `claude-code` with a name below, or specify several agents together, e.g
 
 </details>
 
-[Model profiles and task lookup](references/lookup.md) · [Updates and removal](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
+[Model profiles and task lookup](references/lookup.md) · [skills commands](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)

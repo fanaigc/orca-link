@@ -8,6 +8,14 @@ Start with a conversation that went wrong. Share the minimal prompt, the expecte
 - Preserve the root skill layout and the explicit invocation in [agents/openai.yaml](agents/openai.yaml). Keep the [English](README.md) and [Chinese](README.zh-CN.md) examples aligned.
 - Use the installed Orca version's guide for protocol changes. Do not introduce a runtime dependency to solve a documentation problem.
 
+## Try a local change
+
+`npx skills update orca-link -g` installs the latest GitHub commit, not the checkout you are editing. To try unpushed files, run this from the repository root, then open a new chat:
+
+```sh
+npx skills add . -g --force
+```
+
 ## Run the checks
 
 Python 3.10+ and PyYAML are only for development. From the repository root on macOS or Linux:
