@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+import _skill  # noqa: F401
 from scripts.status import recover, workers
 
 

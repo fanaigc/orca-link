@@ -4,8 +4,8 @@ Start with a conversation that went wrong. Share the minimal prompt, the expecte
 
 ## Keep the skill small
 
-- Put reusable decisions in [SKILL.md](SKILL.md), not account names, model rankings or a copy of the Orca manual.
-- Preserve the root skill layout and the explicit invocation in [agents/openai.yaml](agents/openai.yaml). Keep the [English](README.md) and [Chinese](README.zh-CN.md) examples aligned.
+- Put reusable decisions in [SKILL.md](skills/orca-link/SKILL.md), not account names, model rankings or a copy of the Orca manual.
+- Preserve the `skills/orca-link/` layout (keep README, tests, and demo assets outside the skill directory) and the explicit invocation in [agents/openai.yaml](skills/orca-link/agents/openai.yaml). Keep the [English](README.md) and [Chinese](README.zh-CN.md) examples aligned.
 - Use the installed Orca version's guide for protocol changes. Do not introduce a runtime dependency to solve a documentation problem.
 
 ## Try a local change

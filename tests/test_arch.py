@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import _skill  # noqa: F401
 from scripts.status import MODES, main, shared_arch
 
 
@@ -96,7 +97,7 @@ class HandoffTests(unittest.TestCase):
         worker = ["--agent", "custom-cli", "--task", base]
         for mode in MODES:
             report = main(self.project + worker + ["--mode", mode])
-            guide = Path(__file__).resolve().parents[1] / "references" / "modes" / f"{mode}.md"
+            guide = Path(__file__).resolve().parents[1] / "skills" / "orca-link" / "references" / "modes" / f"{mode}.md"
             self.assertEqual(report["rules"].rsplit("\n", 1)[0], guide.read_text().strip())
             self.assertEqual(report["sharedArch"], first)
             self.assertIn(base, report["rules"])

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import _skill  # noqa: F401
 from scripts.status import launch_args, main, quotas, snapshot
 
 

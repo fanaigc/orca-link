@@ -12,11 +12,13 @@ from urllib.parse import urlsplit
 
 import yaml
 
+import _skill  # noqa: F401
 from scripts.status import MODES
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+SKILL_DIR = ROOT / "skills" / "orca-link"
+SKILL = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
 READMES = [ROOT / "README.md", ROOT / "README.zh-CN.md"]
 CONTRIBUTING = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
 EXAMPLES = [line for doc in (SKILL, CONTRIBUTING) for line in doc.splitlines() if line.startswith("ORCA ")]
@@ -32,15 +34,15 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(meta["license"], "MIT")
         self.assertTrue(0 < len(meta["description"].strip()) <= 1024)
 
-        picker = (ROOT / "agents/openai.yaml").read_text(encoding="utf-8")
+        picker = (SKILL_DIR / "agents/openai.yaml").read_text(encoding="utf-8")
         interface = yaml.safe_load(picker)["interface"]
         self.assertTrue(interface["display_name"].strip())
         self.assertTrue(25 <= len(interface["short_description"]) <= 64)
         self.assertIn("$" + meta["name"], interface["default_prompt"])
 
     def test_local_document_links(self):
-        for doc in [*READMES, ROOT / "CONTRIBUTING.md", ROOT / "SKILL.md",
-                    *(ROOT / "references").rglob("*.md")]:
+        for doc in [*READMES, ROOT / "CONTRIBUTING.md", SKILL_DIR / "SKILL.md",
+                    *(SKILL_DIR / "references").rglob("*.md")]:
             contents = doc.read_text(encoding="utf-8")
             for target in re.findall(r"\]\(([^)]+)\)", contents):
                 url = urlsplit(target)
@@ -96,8 +98,10 @@ class PackageTests(unittest.TestCase):
 
     def test_mode_guides_exist(self):
         for mode in MODES:
-            guide = ROOT / "references" / "modes" / f"{mode}.md"
+            guide = SKILL_DIR / "references" / "modes" / f"{mode}.md"
             self.assertTrue(guide.is_file(), f"Missing mode guide: {guide}")
             self.assertTrue(guide.read_text(encoding="utf-8").strip())
-        self.assertFalse((ROOT / "references" / "roles").exists())
+        self.assertFalse((ROOT / "SKILL.md").exists())
+        self.assertFalse((SKILL_DIR / "README.md").exists())
+        self.assertFalse((SKILL_DIR / "references" / "roles").exists())
         self.assertFalse((ROOT / "config" / "models.example.json").exists())

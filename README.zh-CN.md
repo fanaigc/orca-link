@@ -1,6 +1,6 @@
 # Orca Link
 
-[English](README.md) · [查看 Skill](SKILL.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+[English](README.md) · [查看 Skill](skills/orca-link/SKILL.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 
 **在 [Orca](https://orca.dev/) 里让不同的编程 Agent 分工，换个对话也能找回原来的执行者。**
 
@@ -15,6 +15,8 @@ npx skills add fanaigc/orca-link -g
 ```
 
 看到 **Additional agents**？上方 **Universal** 已包含的客户端不用再选。用空格勾选或取消额外客户端，按 Enter 确认。
+
+提示：`npx skills` 会执行 [skills.sh](https://skills.sh/fanaigc/orca-link/orca-link) 安全审计。如因本技能读取本机历史标题元数据或调用 Orca CLI 派单而出现提示，可先查看完整审计报告再确认安装。
 
 **在 Orca 里新开对话，直接说：**
 
@@ -52,7 +54,7 @@ npx skills update orca-link -g
 
 只需给主控安装 Orca Link，并确保它能调用 Orca CLI。接任务的 Agent 需已安装并登录。派单会向目标提供商发送任务内容，可能消耗额度。
 
-**日常使用无需配置。** 权限边界（`readonly` / `spec` / `code`）与模型档位（`default` / `deep`）相互独立：可以先说“让 AGY 深入排查，只读”，再说“让刚才的 AGY 修复并补测试”，续接沿用原会话。需要自定义两档模型时，直接让主控查看或修改 [模型配置](references/lookup.md)（全局 `~/.config/orca-link/models.json` 或项目 `.orca-link.json`），会自动向 Orca 实时校验可用模型与 effort 档位。
+**日常使用无需配置。** 权限边界（`readonly` / `spec` / `code`）与模型档位（`default` / `deep`）相互独立：可以先说“让 AGY 深入排查，只读”，再说“让刚才的 AGY 修复并补测试”，续接沿用原会话。需要自定义两档模型时，直接让主控查看或修改 [模型配置](skills/orca-link/references/lookup.md)（全局 `~/.config/orca-link/models.json` 或项目 `.orca-link.json`），会自动向 Orca 实时校验可用模型与 effort 档位。
 
 ## 40 秒演示：设计、评审写回、实现与跨对话续接
 
@@ -84,4 +86,4 @@ npx skills add fanaigc/orca-link -g -a claude-code
 
 </details>
 
-[模型配置与任务查找](references/lookup.md) · [skills 命令说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
+[模型配置与任务查找](skills/orca-link/references/lookup.md) · [skills 命令说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
