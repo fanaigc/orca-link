@@ -52,7 +52,7 @@ Questions, investigations and reviews stay read-only and return messages. A desi
 
 Only the coordinator needs Orca Link and access to the Orca CLI. Install and sign in to the worker you want to use. Delegation shares task content with its provider and may consume quota.
 
-**No configuration required for ordinary work.** Write modes (`readonly`, `spec`, `code`) and model tiers (`default`, `deep`) are independent: say “Have AGY do a deep read-only investigation”, then “Have the same AGY fix it and add tests”—the follow-up reuses the original session. To customize tiers, ask your coordinator to inspect or edit [model profiles](references/lookup.md) (`~/.config/orca-link/models.json` or project `.orca-link.json`); it validates models and effort levels live against Orca. Existing role profiles remain supported.
+**No configuration required for ordinary work.** Write modes (`readonly`, `spec`, `code`) and model tiers (`default`, `deep`) are independent: say “Have AGY do a deep read-only investigation”, then “Have the same AGY fix it and add tests”—the follow-up reuses the original session. To customize tiers, ask your coordinator to inspect or edit [model profiles](references/lookup.md) (`~/.config/orca-link/models.json` or project `.orca-link.json`); it validates models and effort levels live against Orca.
 
 ## 40-second demo: design, review, implement, resume across chats
 

@@ -1,6 +1,5 @@
 """Package checks. Never launch a worker or evaluate a command from Markdown."""
 
-import json
 import os
 import re
 import shlex
@@ -13,7 +12,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from scripts.status import MODES, TIERS, ROLES, validate_config_data
+from scripts.status import MODES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,17 +94,10 @@ class PackageTests(unittest.TestCase):
                     flags = {word for word in shlex.split(line) if word.startswith("--")}
                     self.assertFalse(flags - supported, f"Unknown options: {flags - supported}")
 
-    def test_role_guides_and_example_model_config(self):
-        for role in ROLES:
-            guide = ROOT / "references" / "roles" / f"{role}.md"
-            self.assertTrue(guide.is_file(), f"Missing role guide: {guide}")
-            self.assertTrue(guide.read_text(encoding="utf-8").strip())
-
-        example = json.loads((ROOT / "config/models.example.json").read_text(encoding="utf-8"))
-        defaults, agents = validate_config_data(example, "example")
-        self.assertFalse(defaults)
-        self.assertTrue(agents)
-        for slots in agents.values():
-            self.assertEqual(set(slots), set(TIERS))
+    def test_mode_guides_exist(self):
         for mode in MODES:
-            self.assertTrue((ROOT / "references/modes" / f"{mode}.md").read_text().strip())
+            guide = ROOT / "references" / "modes" / f"{mode}.md"
+            self.assertTrue(guide.is_file(), f"Missing mode guide: {guide}")
+            self.assertTrue(guide.read_text(encoding="utf-8").strip())
+        self.assertFalse((ROOT / "references" / "roles").exists())
+        self.assertFalse((ROOT / "config" / "models.example.json").exists())

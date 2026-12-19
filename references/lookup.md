@@ -10,10 +10,10 @@ On errors keep valid sections, disclose gaps. No Python? Use native lookups.
 Use only the section needed. Explicit native settings win. For a new local
 worker with unspecified settings choose `default` for clear work or `deep` for
 coupled decisions, high risk or repeated failure, not volume. Example:
-`python3 scripts/status.py --worktree path:/absolute/project --agent ID --tier deep --mode readonly --direct`.
+`python3 scripts/status.py --worktree path:/absolute/project --agent ID --tier deep --mode readonly`.
 Use returned rules once. Pass `launchArgs` literally, not as shell code.
-For AGY Neon XHigh use only `--model gemini-4-neon-xhigh`, never a separate
-`--effort xhigh`. If settings cannot be verified, stop rather than downgrade.
+If a provider CLI requires a combined model ID without a separate `--effort`,
+configure that exact model ID with no effort. If settings cannot be verified, stop rather than downgrade.
 Filter missing CLI flags in local help during preparation. Allow time for the
 launch receipt, not completion. No launch flags on continuation; verify native
 support before changing models. Never move or compact a live Run for cache.
@@ -31,8 +31,7 @@ Independent review needs a separate reader.
   Don't copy it to a cache or edit project docs without permission. Otherwise
   `python3 scripts/status.py --worktree path:/absolute/project --new-task`
   plans a fresh key and path shared by linked Git checkouts. Only the designated
-  spec writer creates the parent directory and file. No key means legacy
-  `arch.md`; never select it implicitly. Cache files are local, not a backup.
+  spec writer creates the parent directory and file. Cache files are local, not a backup.
 - **New or continuing worker**: combine `--new-task` (spec mode) or `--task KEY@REV` (existing)
   with the mode lookup. Include the returned `rules` with the goal and scope.
   Its `Spec:` line identifies the task, version, path and access. These flags
@@ -101,10 +100,8 @@ Use `--model ID [--effort LEVEL]` instead of `--tier` for a verified, explicit
 one-time choice. This never writes configuration. Otherwise select the same agent and tier in the project
 `.orca-link.json` then global `$XDG_CONFIG_HOME/orca-link/models.json`
 (default `~/.config/orca-link/models.json`). Missing default uses client settings.
-Missing deep uses legacy architect and review only if both match exactly.
-If missing or conflicting, report the gap and get a choice, not a downgrade.
-Legacy `--role` still resolves its original slots and defaults; never rewrite
-old profiles automatically. Agent selection is separate from write mode.
+If `deep` is missing, report the gap and get a choice, not a downgrade.
+Agent selection is separate from write mode.
 
 Use `orca agent models --environment local --agent ID --json` for valid host
 choices. For new launches `resolved` retains the request; `launchArgs` contains
@@ -133,14 +130,13 @@ profiles (while [status helper](../scripts/status.py) remains strictly read-only
    `python3 <skill-dir>/scripts/config.py models --agent <id> [--query <text>] [--worktree <selector>]`
 3. Edit local config only when explicitly asked (live-verifies agent/model/effort
    against Orca and writes atomically):
-   - Set a tier (or manage legacy role defaults):
+   - Set a tier:
      `python3 scripts/config.py set --agent <id> --slot <default|deep> --model <model> [--effort <level>]`
-     `python3 scripts/config.py set --default-role <role> --agent <id>`
-   - Remove an override: `python3 scripts/config.py unset --agent <id> --slot <slot>` (or `--default-role <role>`)
-   - Initialize from template: `python3 scripts/config.py init [--empty]`
+   - Remove an override: `python3 scripts/config.py unset --agent <id> --slot <default|deep>`
+   - Initialize an empty config file: `python3 scripts/config.py init`
    - Add `--scope project --worktree path:/absolute/project` only when the user asks
      for a project-local `.orca-link.json`. Never pass `--no-verify` silently; if live
      verification fails or Orca is offline, report the error/suggestions and ask first.
-   - Local configs with unknown slots or roles fail strict validation and report structured
-     details (`path`, `agent`, `slot`/`role`, `allowedSlots`/`allowedRoles`) without echoing values;
+   - Local configs with legacy `defaults` or unknown slots fail strict validation and report structured
+     details (`path`, `agent`, `slot`, `allowedSlots`) without echoing values;
      ask the user before migrating or overwriting a non-conforming file.

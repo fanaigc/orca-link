@@ -27,8 +27,8 @@ class ConfigHelperTests(unittest.TestCase):
             "origin": "probe",
             "models": [
                 {
-                    "id": "gpt-6.3-astra",
-                    "label": "GPT-6.3-Astra",
+                    "id": "gpt-test-pro",
+                    "label": "GPT Test Pro",
                     "isDefault": False,
                     "defaultEffort": "low",
                     "efforts": [{"value": "low"}, {"value": "medium"}, {"value": "high"}],
@@ -61,7 +61,7 @@ class ConfigHelperTests(unittest.TestCase):
             self.assertEqual(report["installed"], ["codex", "pi"])
             self.assertEqual(report["unconfiguredInstalled"], ["codex", "pi"])
             self.assertEqual(report["missingConfiguredAgents"], [])
-            self.assertEqual(report["config"], {"defaults": {}, "agents": {}})
+            self.assertEqual(report["config"], {"agents": {}})
             self.assertFalse(report["files"]["global"]["exists"])
             self.assertFalse(cfg_home.exists())
 
@@ -74,26 +74,22 @@ class ConfigHelperTests(unittest.TestCase):
             cfg_home = root / "cfg"
             self.write_json(cfg_home / "orca-link" / "models.json", {
                 "secret": "private",
-                "defaults": {"architect": "codex", "review": "antigravity"},
                 "agents": {
-                    "codex": {"default": {"model": "gpt-6.2-sol", "effort": "medium", "secret": "private"}},
+                    "codex": {"default": {"model": "gpt-test-fast", "effort": "medium", "secret": "private"}},
                     "ghost": {"default": {"model": "ghost-1"}},
                 },
             })
             self.write_json(proj / ".orca-link.json", {
-                "defaults": {"architect": "antigravity"},
-                "agents": {"codex": {"architect": {"model": "gpt-6.3-astra", "effort": "high"}}},
+                "agents": {"codex": {"deep": {"model": "gpt-test-pro", "effort": "high"}}},
             })
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg_home)}):
                 read.return_value = self.installed_payload("codex", "pi")
                 report = config.main(["show", "--worktree", f"path:{proj}"])
                 self.assertTrue(report["ok"])
-                self.assertEqual(report["config"]["defaults"]["architect"],
-                                 {"agent": "antigravity", "source": "project"})
-                self.assertEqual(report["config"]["agents"]["codex"]["architect"]["source"], "project")
+                self.assertEqual(report["config"]["agents"]["codex"]["deep"]["source"], "project")
                 self.assertEqual(report["config"]["agents"]["codex"]["default"]["source"], "global")
                 self.assertEqual(report["unconfiguredInstalled"], ["pi"])
-                self.assertEqual(report["missingConfiguredAgents"], ["antigravity", "ghost"])
+                self.assertEqual(report["missingConfiguredAgents"], ["ghost"])
                 self.assertNotIn("private", str(report))
 
                 read.side_effect = RuntimeError("offline")
@@ -113,8 +109,13 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertEqual(err["path"], str(global_cfg))
                 self.assertEqual(err["agent"], "pi")
                 self.assertEqual(err["slot"], "ultra")
-                self.assertEqual(err["allowedSlots"], ["default", "deep", "explore", "architect", "review", "implement"])
+                self.assertEqual(err["allowedSlots"], ["default", "deep"])
                 self.assertNotIn("secret-model", str(bad_slot))
+
+                self.write_json(global_cfg, {"defaults": {"architect": "codex"}})
+                bad_defaults = config.main(["show", "--worktree", f"path:{proj}"])
+                self.assertFalse(bad_defaults["ok"])
+                self.assertEqual(bad_defaults["errors"]["config"]["code"], "invalid_global_config_defaults")
 
     @patch("scripts.status.read")
     def test_models_compact_projection_and_query_filter(self, read):
@@ -134,7 +135,7 @@ class ConfigHelperTests(unittest.TestCase):
         self.assertEqual(filtered["models"][0]["id"], "gemini-4-neon")
 
     @patch("scripts.status.read")
-    def test_set_slot_and_default_role_with_live_verification(self, read):
+    def test_set_tier_with_live_verification(self, read):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             proj = root / "repo"
@@ -143,37 +144,35 @@ class ConfigHelperTests(unittest.TestCase):
             cache_home = root / "cache"
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg_home),
                                          "XDG_CACHE_HOME": str(cache_home)}):
-                read.side_effect = [self.catalog_payload("codex"), self.installed_payload("codex", "pi")]
+                read.return_value = self.catalog_payload("codex")
                 res = config.main([
-                    "set", "--agent", "codex", "--slot", "architect",
-                    "--model", "gpt-6.3-astra", "--effort", "high",
-                    "--default-role", "architect",
+                    "set", "--agent", "codex", "--slot", "deep",
+                    "--model", "gpt-test-pro", "--effort", "high",
                 ])
                 self.assertTrue(res["ok"])
                 self.assertTrue(res["verified"])
                 self.assertEqual(res["config"], {
-                    "defaults": {"architect": "codex"},
-                    "agents": {"codex": {"architect": {"model": "gpt-6.3-astra", "effort": "high"}}},
+                    "agents": {"codex": {"deep": {"model": "gpt-test-pro", "effort": "high"}}},
                 })
 
                 # Update effort only on existing slot.
-                read.return_value = self.catalog_payload("codex")
-                read.side_effect = None
-                res2 = config.main(["set", "--agent", "codex", "--slot", "architect", "--effort", "medium"])
+                res2 = config.main(["set", "--agent", "codex", "--slot", "deep", "--effort", "medium"])
                 self.assertTrue(res2["ok"])
-                self.assertEqual(res2["config"]["agents"]["codex"]["architect"],
-                                 {"model": "gpt-6.3-astra", "effort": "medium"})
+                self.assertEqual(res2["config"]["agents"]["codex"]["deep"],
+                                 {"model": "gpt-test-pro", "effort": "medium"})
 
                 # Clear effort on existing slot.
-                res3 = config.main(["set", "--agent", "codex", "--slot", "architect", "--clear-effort"])
+                res3 = config.main(["set", "--agent", "codex", "--slot", "deep", "--clear-effort"])
                 self.assertTrue(res3["ok"])
-                self.assertEqual(res3["config"]["agents"]["codex"]["architect"], {"model": "gpt-6.3-astra"})
+                self.assertEqual(res3["config"]["agents"]["codex"]["deep"], {"model": "gpt-test-pro"})
 
-                # Round-trip check with status.py --role.
-                read.side_effect = [self.installed_payload("codex"), {"rateLimits": {}}]
-                resolved = status.main(["--worktree", f"path:{proj}", "--role", "architect"])["resolved"]
+                # Round-trip check with status.py --mode --tier.
+                read.return_value = self.installed_payload("codex")
+                resolved = status.main([
+                    "--worktree", f"path:{proj}", "--mode", "spec", "--agent", "codex", "--tier", "deep",
+                ])["resolved"]
                 self.assertEqual((resolved["agent"], resolved["model"], resolved["effort"]),
-                                 ("codex", "gpt-6.3-astra", None))
+                                 ("codex", "gpt-test-pro", None))
 
     @patch("scripts.status.read")
     def test_set_rejects_unknown_model_and_bad_effort_with_suggestions(self, read):
@@ -181,13 +180,13 @@ class ConfigHelperTests(unittest.TestCase):
             cfg_home = Path(tmp) / "cfg"
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg_home)}):
                 read.return_value = self.catalog_payload("antigravity")
-                bad_model = config.main(["set", "--agent", "antigravity", "--slot", "review", "--model", "neon"])
+                bad_model = config.main(["set", "--agent", "antigravity", "--slot", "deep", "--model", "neon"])
                 self.assertFalse(bad_model["ok"])
                 self.assertEqual(bad_model["error"], "unknown_model")
                 self.assertIn("gemini-4-neon", bad_model["suggestions"])
 
                 bad_effort = config.main([
-                    "set", "--agent", "antigravity", "--slot", "review",
+                    "set", "--agent", "antigravity", "--slot", "deep",
                     "--model", "gemini-4-neon", "--effort", "max",
                 ])
                 self.assertFalse(bad_effort["ok"])
@@ -195,23 +194,17 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertEqual(bad_effort["allowedEfforts"], ["low", "high", "xhigh"])
 
                 no_effort = config.main([
-                    "set", "--agent", "antigravity", "--slot", "review",
+                    "set", "--agent", "antigravity", "--slot", "deep",
                     "--model", "plain-model", "--effort", "low",
                 ])
                 self.assertFalse(no_effort["ok"])
                 self.assertEqual(no_effort["error"], "effort_not_supported_for_model")
                 self.assertEqual(no_effort["allowedEfforts"], [])
 
-                read.return_value = self.installed_payload("codex")
-                not_inst = config.main(["set", "--agent", "claude", "--default-role", "review"])
-                self.assertFalse(not_inst["ok"])
-                self.assertEqual(not_inst["error"], "agent_not_installed")
-                self.assertEqual(not_inst["installed"], ["codex"])
-
                 read.side_effect = AssertionError("must not call Orca when --no-verify is passed")
                 bypassed = config.main([
-                    "set", "--agent", "claude", "--slot", "default",
-                    "--model", "custom-id", "--no-verify",
+                    "set", "--agent", "antigravity", "--slot", "deep",
+                    "--model", "gemini-4-neon-xhigh", "--no-verify",
                 ])
                 self.assertTrue(bypassed["ok"])
                 self.assertFalse(bypassed["verified"])
@@ -227,7 +220,7 @@ class ConfigHelperTests(unittest.TestCase):
                 read.return_value = self.catalog_payload("codex")
                 res = config.main([
                     "set", "--scope", "project", "--worktree", f"path:{proj}",
-                    "--agent", "codex", "--slot", "default", "--model", "gpt-6.3-astra",
+                    "--agent", "codex", "--slot", "default", "--model", "gpt-test-pro",
                 ])
                 self.assertTrue(res["ok"])
                 self.assertTrue((proj / ".orca-link.json").is_file())
@@ -238,7 +231,7 @@ class ConfigHelperTests(unittest.TestCase):
                 global_file.write_text("{corrupt", encoding="utf-8")
                 failed = config.main([
                     "set", "--agent", "codex", "--slot", "default",
-                    "--model", "gpt-6.3-astra", "--no-verify",
+                    "--model", "gpt-test-pro", "--no-verify",
                 ])
                 self.assertFalse(failed["ok"])
                 self.assertEqual(failed["error"], "invalid_global_config")
@@ -250,14 +243,14 @@ class ConfigHelperTests(unittest.TestCase):
                 })
                 slot_failed = config.main([
                     "set", "--agent", "codex", "--slot", "default",
-                    "--model", "gpt-6.3-astra", "--no-verify",
+                    "--model", "gpt-test-pro", "--no-verify",
                 ])
                 self.assertFalse(slot_failed["ok"])
                 self.assertEqual(slot_failed["error"], "invalid_global_config_slot")
                 self.assertEqual(slot_failed["path"], str(global_file))
                 self.assertEqual(slot_failed["agent"], "codex")
                 self.assertEqual(slot_failed["slot"], "ultra")
-                self.assertEqual(slot_failed["allowedSlots"], ["default", "deep", "explore", "architect", "review", "implement"])
+                self.assertEqual(slot_failed["allowedSlots"], ["default", "deep"])
                 self.assertNotIn("secret-model", str(slot_failed))
 
     @patch("scripts.status.read")
@@ -265,39 +258,36 @@ class ConfigHelperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_home = Path(tmp) / "cfg"
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg_home)}):
-                none_yet = config.main(["unset", "--agent", "codex", "--slot", "review"])
+                none_yet = config.main(["unset", "--agent", "codex", "--slot", "deep"])
                 self.assertTrue(none_yet["ok"])
                 self.assertFalse(none_yet["removed"])
                 self.assertFalse(cfg_home.exists())
 
                 config.main([
-                    "set", "--agent", "codex", "--slot", "architect",
-                    "--model", "gpt-6.3-astra", "--default-role", "architect", "--no-verify",
+                    "set", "--agent", "codex", "--slot", "deep",
+                    "--model", "gpt-test-pro", "--no-verify",
                 ])
-                removed = config.main([
-                    "unset", "--agent", "codex", "--slot", "architect", "--default-role", "architect",
-                ])
+                removed = config.main(["unset", "--agent", "codex", "--slot", "deep"])
                 self.assertTrue(removed["ok"])
                 self.assertTrue(removed["removed"])
                 self.assertEqual(removed["config"], {})
         read.assert_not_called()
 
-    def test_init_example_and_empty_and_force(self):
+    def test_init_empty_and_force(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_home = Path(tmp) / "cfg"
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg_home)}):
                 first = config.main(["init"])
                 self.assertTrue(first["ok"])
-                self.assertEqual(first["source"], "example")
-                self.assertIn("codex", first["config"]["agents"])
+                self.assertEqual(first["config"], {})
+                self.assertTrue((cfg_home / "orca-link" / "models.json").is_file())
 
-                blocked = config.main(["init", "--empty"])
+                blocked = config.main(["init"])
                 self.assertFalse(blocked["ok"])
                 self.assertEqual(blocked["error"], "config_already_exists")
 
-                forced = config.main(["init", "--empty", "--force"])
+                forced = config.main(["init", "--force"])
                 self.assertTrue(forced["ok"])
-                self.assertEqual(forced["source"], "empty")
                 self.assertEqual(forced["config"], {})
 
     @patch("scripts.status.read")
@@ -305,12 +295,16 @@ class ConfigHelperTests(unittest.TestCase):
         with redirect_stderr(StringIO()):
             for args in [
                 ["set", "--agent", "codex"],
-                ["set", "--agent", "codex", "--model", "gpt-6.3-astra"],
+                ["set", "--agent", "codex", "--model", "gpt-test-pro"],
                 ["set", "--agent", "codex", "--slot", "default"],
+                ["set", "--agent", "codex", "--slot", "architect", "--model", "x"],
                 ["set", "--agent", "codex", "--slot", "default", "--effort", "low", "--clear-effort"],
+                ["set", "--agent", "codex", "--default-role", "architect"],
                 ["set", "--scope", "project", "--agent", "codex", "--slot", "default", "--model", "x"],
                 ["set", "--agent", "-bad", "--slot", "default", "--model", "x"],
                 ["unset", "--agent", "codex"],
+                ["unset", "--agent", "codex", "--slot", "review"],
+                ["init", "--empty"],
                 ["models", "--agent", "-bad"],
             ]:
                 with self.assertRaises(SystemExit):

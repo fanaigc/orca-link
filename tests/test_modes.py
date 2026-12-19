@@ -32,13 +32,13 @@ class ModeTests(unittest.TestCase):
 
     def launch(self, mode, tier, *extra):
         return status.main(self.base + ["--agent", "antigravity", "--mode", mode,
-                                        "--tier", tier, "--direct", *extra])
+                                        "--tier", tier, *extra])
 
     def test_modes_do_not_change_model_or_scan_accounts(self):
         self.profiles(default=self.normal, deep=self.deep)
         for mode in status.MODES:
             for tier, flags in (("default", ["--model", "gemini-4-neon", "--effort", "low"]),
-                                ("deep", ["--model", "gemini-4-neon-xhigh"])):
+                                ("deep", ["--model", "gemini-4-neon", "--effort", "xhigh"])):
                 result = self.launch(mode, tier)
                 self.assertTrue(result["available"])
                 self.assertEqual(result["launchArgs"], flags)
@@ -47,25 +47,29 @@ class ModeTests(unittest.TestCase):
                 self.assertEqual(self.read.call_args.args, ("agent", "installed", "--environment", "local"))
         self.assertEqual(self.read.call_count, 6)
 
-    def test_legacy_alias_conflict_and_no_implicit_fallback(self):
+    def test_unconfigured_deep_and_legacy_config_rejection(self):
         self.assertEqual(self.launch("code", "default")["launchArgs"], [])
         self.profiles(default=self.normal)
         self.assertEqual(self.launch("code", "deep")["errors"]["resolved"], "deep_not_configured")
-        self.profiles(architect=self.deep, review=self.normal)
-        result = self.launch("spec", "deep")
-        self.assertEqual(result["errors"]["resolved"], "ambiguous_legacy_deep")
-        self.assertNotIn("launchArgs", result)
-        self.profiles(architect=self.deep, review=self.deep)
-        before = self.project.read_bytes()
-        self.assertEqual(self.launch("readonly", "deep")["launchArgs"], ["--model", "gemini-4-neon-xhigh"])
-        self.assertEqual(self.project.read_bytes(), before)
 
-    def test_explicit_override_is_ephemeral(self):
-        self.profiles(architect=self.deep, review=self.normal)
+        self.profiles(architect=self.deep, review=self.deep)
+        slot_err = self.launch("spec", "deep")["errors"]["resolved"]
+        self.assertEqual(slot_err["code"], "invalid_project_config_slot")
+        self.assertEqual(slot_err["allowedSlots"], ["default", "deep"])
+
+        self.project.write_text(json.dumps({"defaults": {"review": "pi"}}))
+        defaults_err = self.launch("readonly", "default")["errors"]["resolved"]
+        self.assertEqual(defaults_err["code"], "invalid_project_config_defaults")
+        self.assertEqual(defaults_err["reason"], "legacy_defaults_removed")
+
+    def test_explicit_override_and_combined_model_id_passthrough(self):
+        self.profiles(default=self.normal, deep={"model": "gemini-4-neon-xhigh"})
+        self.assertEqual(self.launch("readonly", "deep")["launchArgs"], ["--model", "gemini-4-neon-xhigh"])
+
         before = self.project.read_bytes()
         args = self.base + ["--agent", "antigravity", "--mode", "readonly",
                             "--model", "gemini-4-neon", "--effort", "xhigh"]
-        self.assertEqual(status.main(args)["launchArgs"], ["--model", "gemini-4-neon-xhigh"])
+        self.assertEqual(status.main(args)["launchArgs"], ["--model", "gemini-4-neon", "--effort", "xhigh"])
         self.assertEqual(before, self.project.read_bytes())
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             status.main(args + ["--tier", "default"])
@@ -96,7 +100,8 @@ class ModeTests(unittest.TestCase):
                       ["--mode", "code", "--tier", "deep", "--followup"],
                       ["--mode", "spec", "--followup", "--agent", "pi"],
                       ["--mode", "code", "--followup", "--task", "unversioned"],
-                      ["--mode", "code", "--role", "implement"]):
+                      ["--mode", "code", "--role", "implement"],
+                      ["--mode", "code", "--agent", "pi", "--direct"]):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 status.main(self.base + extra)
         self.read.assert_not_called()
@@ -104,16 +109,14 @@ class ModeTests(unittest.TestCase):
     def test_config_roundtrip_and_project_override(self):
         global_file = self.root / "orca-link/models.json"
         global_file.parent.mkdir()
-        global_file.write_text(json.dumps({"defaults": {"review": "pi"},
-                                          "agents": {"antigravity": {"review": self.normal}}}))
+        global_file.write_text(json.dumps({"agents": {"antigravity": {"default": self.normal}}}))
         self.read.return_value = {"models": [{"id": "gemini-4-neon",
                                               "efforts": [{"value": "xhigh"}]}]}
         result = config.main(["set", "--agent", "antigravity", "--slot", "deep",
                               "--model", "gemini-4-neon", "--effort", "xhigh"])
         self.assertTrue(result["ok"], result)
         data = json.loads(global_file.read_text())
-        self.assertEqual(data["defaults"], {"review": "pi"})
-        self.assertEqual(data["agents"]["antigravity"]["review"], self.normal)
+        self.assertEqual(data["agents"]["antigravity"]["default"], self.normal)
         self.assertEqual(data["agents"]["antigravity"]["deep"], self.deep)
         self.profiles(deep={"model": "local"})
         resolved = status.resolve_tier(str(self.root), "antigravity", "deep")

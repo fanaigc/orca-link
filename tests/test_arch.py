@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.status import main, shared_arch
+from scripts.status import MODES, main, shared_arch
 
 
 class BlueprintTests(unittest.TestCase):
@@ -24,8 +24,8 @@ class BlueprintTests(unittest.TestCase):
             (meta / "commondir").write_text("../..\n")
             (meta / "HEAD").write_text("ref: refs/heads/topic\n")
             (linked / ".git").write_text(f"gitdir: {meta}\n")
-            args = ["--worktree", f"path:{root}", "--role", "architect", "--new-task"]
-            with patch("scripts.status.read", return_value={"agents": [], "rateLimits": {}}):
+            args = ["--worktree", f"path:{root}", "--mode", "spec", "--agent", "codex", "--new-task"]
+            with patch("scripts.status.read", return_value={"agents": [{"id": "codex"}]}):
                 a, b = [main(args)["sharedArch"] for _ in range(2)]
             self.assertNotEqual(a["path"], b["path"])
             for design in (a, b):
@@ -40,10 +40,9 @@ class BlueprintTests(unittest.TestCase):
                 pinned = design["task"] + "@" + recovered["revision"]
                 self.assertEqual(main(["--worktree", f"path:{root}", "--task", pinned]),
                                  {"sharedArch": recovered})
-            self.assertFalse(shared_arch(str(root))["exists"])
 
     def test_reject_unsafe_or_case_ambiguous_keys(self):
-        for key in ("", "..", "a/b", "A", "-key", "a"*65):
+        for key in (None, "", "..", "a/b", "A", "-key", "a" * 65):
             with self.assertRaises(ValueError):
                 shared_arch("/tmp", key)
 
@@ -62,8 +61,7 @@ class HandoffTests(unittest.TestCase):
         self.lookup = patch("scripts.status.read")
         self.read = self.lookup.start()
         self.addCleanup(self.lookup.stop)
-        self.read.return_value = {"agents": [{"id": "custom-cli"}, {"id": "pi"}],
-                                  "rateLimits": {}}
+        self.read.return_value = {"agents": [{"id": "custom-cli"}, {"id": "pi"}]}
 
     def plan(self):
         spec = main(self.project + ["--new-task"])["sharedArch"]
@@ -72,22 +70,16 @@ class HandoffTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         return spec["task"], path
 
-    def test_direct_work_has_no_implicit_document_or_role_owner(self):
-        # A legacy design exists but must not appear in an unrelated assignment.
-        legacy = Path(shared_arch(str(self.root))["path"])
-        legacy.parent.mkdir(parents=True)
-        legacy.write_text("Other design", encoding="utf-8")
-        for role in ("review", "implement", "explore", "architect"):
-            report = main(self.project + ["--role", role, "--agent", "custom-cli", "--direct"])
+    def test_direct_work_has_no_implicit_document(self):
+        for mode in MODES:
+            report = main(self.project + ["--mode", mode, "--agent", "custom-cli"])
             self.assertEqual(report["resolved"]["agent"], "custom-cli")
-            self.assertEqual(report["resolved"]["role"], role)
-            self.assertNotIn(str(legacy), report["rules"])
-            self.assertIsNone(report["sharedArch"]["task"])
-        self.assertEqual(legacy.read_text(), "Other design")
-        self.assertFalse((legacy.parent / "tasks").exists())
+            self.assertEqual(report["mode"], mode)
+            self.assertNotIn("sharedArch", report)
+            self.assertNotIn("Spec:", report["rules"])
 
-    def test_one_spec_multiple_roles_and_pinned_revision(self):
-        start = main(self.project + ["--role", "architect", "--new-task"])
+    def test_one_spec_multiple_modes_and_pinned_revision(self):
+        start = main(self.project + ["--mode", "spec", "--agent", "custom-cli", "--new-task"])
         spec = start["sharedArch"]
         key, path = spec["task"], Path(spec["path"])
         self.assertIn(key, start["rules"])
@@ -101,22 +93,22 @@ class HandoffTests(unittest.TestCase):
         self.read.assert_not_called()
         self.assertEqual(first["revision"], hashlib.sha256(path.read_bytes()).hexdigest()[:12])
         base = key + "@" + first["revision"]
-        worker = ["--agent", "custom-cli", "--direct", "--task", base]
-        for role in ("explore", "review", "architect", "implement"):
-            report = main(self.project + worker + ["--role", role])
-            guide = Path(__file__).resolve().parents[1] / "references" / "roles" / f"{role}.md"
+        worker = ["--agent", "custom-cli", "--task", base]
+        for mode in MODES:
+            report = main(self.project + worker + ["--mode", mode])
+            guide = Path(__file__).resolve().parents[1] / "references" / "modes" / f"{mode}.md"
             self.assertEqual(report["rules"].rsplit("\n", 1)[0], guide.read_text().strip())
             self.assertEqual(report["sharedArch"], first)
             self.assertIn(base, report["rules"])
             self.assertIn(str(path), report["rules"])
             self.assertNotIn("同一商户", str(report))
-        self.assertEqual(self.read.call_count, 4)
+        self.assertEqual(self.read.call_count, 3)
         for call in self.read.call_args_list:
             self.assertEqual(call.args, ("agent", "installed", "--environment", "local"))
 
         path.write_bytes(path.read_bytes() + b"Different merchants: independent.\n")
         self.read.reset_mock()
-        implement = ["--agent", "pi", "--direct", "--role", "implement", "--task"]
+        implement = ["--agent", "pi", "--mode", "code", "--task"]
         stale = main(self.project + implement + [base])
         self.assertEqual(stale["errors"], {"sharedArch": "spec_revision_changed"})
         self.assertNotIn("rules", stale)
@@ -131,17 +123,20 @@ class HandoffTests(unittest.TestCase):
 
     def test_missing_invalid_or_colliding_specs_never_create_a_brief(self):
         key, path = self.plan()
-        args = self.project + ["--role", "implement", "--task", key]
-        self.assertEqual(main(args)["errors"]["sharedArch"], "missing_spec")
+        args = self.project + ["--mode", "code", "--agent", "pi", "--task", key]
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            main(args)
+        pinned = self.project + ["--task", key]
+        self.assertEqual(main(pinned)["errors"]["sharedArch"], "missing_spec")
         for data in (b" \t\n", b"\xef\xbb\xbf", b"\xff\xfe", b"abc\x00def"):
             path.write_bytes(data)
-            result = main(args)
+            result = main(pinned)
             self.assertIn("sharedArch", result["errors"])
             self.assertNotIn("rules", result)
             self.assertEqual(path.read_bytes(), data)
         path.write_bytes(b"Keep me")
         with patch("scripts.status.secrets.token_hex", return_value=key):
-            collision = main(self.project + ["--role", "architect", "--new-task"])
+            collision = main(self.project + ["--mode", "spec", "--agent", "custom-cli", "--new-task"])
             self.assertEqual(collision["errors"]["sharedArch"], "spec_key_in_use")
             self.assertEqual(path.read_bytes(), b"Keep me")
         other_key, other_path = self.plan()
@@ -154,7 +149,8 @@ class HandoffTests(unittest.TestCase):
         for args in (["--task", "key"], self.project + ["--task", "key@"],
                      self.project + ["--task", "key@12notarevision"],
                      self.project + ["--task", "key", "--dispatch", "ctx_1"],
-                     self.project + ["--new-task", "--role", "review"],
+                     self.project + ["--new-task", "--mode", "readonly", "--agent", "pi"],
+                     self.project + ["--new-task", "--mode", "code", "--agent", "pi"],
                      self.project + ["--task", "key", "--new-task"]):
             with self.subTest(args=args), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 main(args)

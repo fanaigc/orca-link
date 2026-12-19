@@ -2,4 +2,3 @@
 .venv/
 __pycache__/
 .orca-link.json
-/docs/

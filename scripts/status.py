@@ -12,10 +12,8 @@ import sys
 import time
 
 LOCAL = ("--environment", "local")
-ROLES = ("explore", "architect", "review", "implement")
 TIERS = ("default", "deep")
 MODES = ("readonly", "spec", "code")
-AGENT_SLOTS = (*TIERS, *ROLES)
 ID_RE = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*")
 TASK_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 VALUE_RE = re.compile(r"[^\s\x00-\x1f\x7f]+")
@@ -288,8 +286,8 @@ def spec_revision(path):
     return digest.hexdigest()[:12]
 
 
-def shared_arch(path, task=None):
-    if task is not None and not TASK_RE.fullmatch(task):
+def shared_arch(path, task):
+    if not isinstance(task, str) or not TASK_RE.fullmatch(task):
         raise ValueError("invalid task key")
     norm = os.path.realpath(path)
     # Linked checkouts share Git metadata; ignore the caller's repository overrides.
@@ -309,33 +307,28 @@ def shared_arch(path, task=None):
     cache_home = ((os.environ.get("XDG_CACHE_HOME") or "").strip()
                   or os.path.join(os.path.expanduser("~"), ".cache"))
     root = os.path.join(cache_home, "orca-link", f"{slug}-{digest}")
-    if task is None:
-        # Compatibility only: don't read an unrelated legacy design.
-        legacy = os.path.join(root, "arch.md")
-        return {"task": None, "path": legacy, "exists": os.path.isfile(legacy)}
     arch_path = os.path.join(root, "tasks", task, "arch.md")
     revision = spec_revision(arch_path)
     return {"task": task, "path": arch_path, "exists": revision is not None,
             "revision": revision}
 
 
-def work_rules(role, spec):
+def work_rules(mode, spec):
     """A worker can receive these instructions without installing the skill."""
     root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    folder = "modes" if role in MODES else "roles"
-    with open(os.path.join(root, "references", folder, role + ".md"), encoding="utf-8") as guide:
+    with open(os.path.join(root, "references", "modes", mode + ".md"), encoding="utf-8") as guide:
         rules = guide.read().strip()
     if not spec or not spec["task"]:
         return rules
     reference = spec["task"]
     if spec["exists"]:
         reference += "@" + spec["revision"]
-        access = "revise only as assigned" if role in ("architect", "spec") else "spec read only"
+        access = "revise only as assigned" if mode == "spec" else "spec read only"
         access += "; check SHA-256 prefix first, ask on mismatch"
     else:
         access = "create file and parent dirs as needed; never overwrite"
     path = json.dumps(spec["path"], ensure_ascii=False)
-    if role in ("architect", "spec"):
+    if mode == "spec":
         access += "; after saving report KEY@REV using the first 12 SHA-256 hex digits"
     return f"{rules}\nSpec: {reference} {path} ({access})."
 
@@ -344,26 +337,11 @@ def validate_config_data(raw, scope, path=None):
     base = {"path": path} if path else {}
     if not isinstance(raw, dict):
         raise ConfigValidationError(f"invalid_{scope}_config", base)
-    defaults = {}
     if "defaults" in raw and raw["defaults"] is not None:
-        if not isinstance(raw["defaults"], dict):
-            raise ConfigValidationError(f"invalid_{scope}_config_defaults", base)
-        for role, agent_id in raw["defaults"].items():
-            if role not in ROLES:
-                raise ConfigValidationError(
-                    f"invalid_{scope}_config_defaults",
-                    {
-                        **base,
-                        "role": role if valid_token(role) else "<invalid>",
-                        "allowedRoles": list(ROLES),
-                    },
-                )
-            if not valid_token(agent_id, ID_RE):
-                raise ConfigValidationError(
-                    f"invalid_{scope}_config_defaults",
-                    {**base, "role": role, "reason": "invalid_agent_id"},
-                )
-            defaults[role] = agent_id
+        raise ConfigValidationError(
+            f"invalid_{scope}_config_defaults",
+            {**base, "reason": "legacy_defaults_removed"},
+        )
     agents = {}
     if "agents" in raw and raw["agents"] is not None:
         if not isinstance(raw["agents"], dict):
@@ -375,14 +353,14 @@ def validate_config_data(raw, scope, path=None):
                     {**base, **({"agent": agent_id} if valid_token(agent_id, ID_RE) else {})},
                 )
             for slot, spec in slots.items():
-                if slot not in AGENT_SLOTS:
+                if slot not in TIERS:
                     raise ConfigValidationError(
                         f"invalid_{scope}_config_slot",
                         {
                             **base,
                             "agent": agent_id,
                             "slot": slot if valid_token(slot) else "<invalid>",
-                            "allowedSlots": list(AGENT_SLOTS),
+                            "allowedSlots": list(TIERS),
                         },
                     )
                 if not isinstance(spec, dict):
@@ -397,7 +375,7 @@ def validate_config_data(raw, scope, path=None):
                         {**base, "agent": agent_id, "slot": slot, "reason": "invalid_model_or_effort"},
                     )
                 agents.setdefault(agent_id, {})[slot] = {"model": model, "effort": effort}
-    return defaults, agents
+    return agents
 
 
 def config_paths(project_path=None):
@@ -411,7 +389,6 @@ def config_paths(project_path=None):
 
 def load_profile_config(project_path=None):
     global_path, project_cfg_path = config_paths(project_path)
-    merged_defaults = {}
     merged_agents = {}
     for scope, cfg_path in (("global", global_path), ("project", project_cfg_path)):
         if not cfg_path or not os.path.exists(cfg_path):
@@ -421,14 +398,12 @@ def load_profile_config(project_path=None):
                 raw = json.load(fh)
         except (OSError, ValueError):
             raise ConfigValidationError(f"invalid_{scope}_config", {"path": cfg_path})
-        defaults, agents = validate_config_data(raw, scope, path=cfg_path)
-        for role, agent_id in defaults.items():
-            merged_defaults[role] = (agent_id, scope)
+        agents = validate_config_data(raw, scope, path=cfg_path)
         for agent_id, slots in agents.items():
             bucket = merged_agents.setdefault(agent_id, {})
             for slot, spec in slots.items():
                 bucket[slot] = (spec, scope)
-    return merged_defaults, merged_agents
+    return merged_agents
 
 
 def launch_args(profile):
@@ -436,48 +411,12 @@ def launch_args(profile):
     model, effort = profile["model"], profile["effort"]
     if not model:
         return []
-    # Orca 1.4.313 rejects separate AGY --effort xhigh but accepts this exact ID.
-    if (profile["agent"], model, effort) == ("antigravity", "gemini-4-neon", "xhigh"):
-        return ["--model", "gemini-4-neon-xhigh"]
     return ["--model", model] + (["--effort", effort] if effort else [])
-
-
-def resolve_role(path, role, agent=None):
-    merged_defaults, merged_agents = load_profile_config(path)
-    if agent:
-        selected_agent, agent_source = agent, "explicit"
-    elif role in merged_defaults:
-        selected_agent, scope = merged_defaults[role]
-        agent_source = f"{scope}:defaults.{role}"
-    else:
-        selected_agent, agent_source = None, "unspecified"
-
-    model, effort, model_source = None, None, "agent_default"
-    if selected_agent and selected_agent in merged_agents:
-        agent_cfg = merged_agents[selected_agent]
-        if role in agent_cfg:
-            spec, scope = agent_cfg[role]
-            model, effort = spec["model"], spec["effort"]
-            model_source = f"{scope}:agents.{selected_agent}.{role}"
-        elif "default" in agent_cfg:
-            spec, scope = agent_cfg["default"]
-            model, effort = spec["model"], spec["effort"]
-            model_source = f"{scope}:agents.{selected_agent}.default"
-
-    return {
-        "role": role,
-        "roleGuide": f"references/roles/{role}.md",
-        "agent": selected_agent,
-        "agentSource": agent_source,
-        "model": model,
-        "effort": effort,
-        "modelSource": model_source,
-    }
 
 
 def resolve_tier(path, agent, tier):
     """New launches only. Never substitute another agent or a weaker tier."""
-    _, agents = load_profile_config(path)
+    agents = load_profile_config(path)
     slots = agents.get(agent, {})
     entry = slots.get(tier)
     source = "agent_default"
@@ -485,13 +424,7 @@ def resolve_tier(path, agent, tier):
         profile, scope = entry
         source = f"{scope}:agents.{agent}.{tier}"
     elif tier == "deep":
-        design, review = slots.get("architect"), slots.get("review")
-        if not design or not review:
-            raise RuntimeError("deep_not_configured")
-        if design[0] != review[0]:
-            raise RuntimeError("ambiguous_legacy_deep")
-        profile = design[0]
-        source = "legacy:architect+review"
+        raise RuntimeError("deep_not_configured")
     else:
         profile = {"model": None, "effort": None}
     return {"agent": agent, "tier": tier, "modelSource": source, **profile}
@@ -501,7 +434,6 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--worktree", help="Local selector; recovery needs path:/absolute/project")
     parser.add_argument("--agent", help="Target Orca agent ID")
-    parser.add_argument("--direct", action="store_true", help="Named local launch: include role rules, skip account lookup")
     tasks = parser.add_mutually_exclusive_group()
     tasks.add_argument("--task", metavar="KEY[@REV]", help="Look up a spec or require a specific revision; offline without a launch")
     tasks.add_argument("--new-task", action="store_true", help="Plan an isolated spec path without creating files")
@@ -510,34 +442,30 @@ def main(argv=None):
     mode.add_argument("--find", help="Find old chats and recent project workers; not a routing decision")
     mode.add_argument("--run", help="Match task titles to dispatches in one Run")
     mode.add_argument("--dispatch", help="Check a known assignment and its model evidence")
-    mode.add_argument("--role", choices=ROLES, help="Resolve role profile, shared spec path, and capacity")
     mode.add_argument("--mode", choices=MODES, help="Work boundary, independent of model choice")
     parser.add_argument("--tier", choices=TIERS, help="New worker profile (default: default)")
     parser.add_argument("--model", help="Explicit model for one new worker instead of a tier")
     parser.add_argument("--effort", help="Explicit effort with --model")
     parser.add_argument("--followup", action="store_true", help="Offline rules only; preserve worker settings")
     args = parser.parse_args(argv)
-    work = args.mode or args.role
     if args.model is not None:
         if not args.mode or args.tier or args.followup or not valid_token(args.model):
             parser.error("use a valid --model with --mode instead of --tier for a new worker")
     if args.effort is not None and (not args.model or not valid_token(args.effort)):
         parser.error("a valid --effort requires --model")
-    if args.followup and (not args.mode or args.agent or args.direct or args.tier):
+    if args.followup and (not args.mode or args.agent or args.tier):
         parser.error("--followup requires --mode without launch options")
     if args.tier and not args.mode:
         parser.error("--tier requires --mode")
     if args.mode and not (args.followup or args.agent):
         parser.error("choose --agent or --followup")
-    if args.direct and not (work and args.agent):
-        parser.error("--direct requires a mode or role and --agent")
     if args.worktree is not None and (not args.worktree.strip() or args.worktree.startswith("-")):
         parser.error("invalid worktree selector")
     lookup_spec = args.task is not None or args.new_task
     recovery = any(v is not None for v in (args.recover, args.find, args.run, args.dispatch))
     if lookup_spec and recovery:
         parser.error("spec selection cannot be combined with recovery")
-    if args.new_task and work not in (None, "architect", "spec"):
+    if args.new_task and args.mode not in (None, "spec"):
         parser.error("--new-task is for design handoffs; use --task KEY for an existing spec")
     key, separator, revision = (args.task or "").partition("@")
     if args.task is not None:
@@ -547,11 +475,11 @@ def main(argv=None):
             parser.error("invalid spec revision")
     if args.mode and args.task and not revision:
         parser.error("pin the spec with --task KEY@REV; inspect --task KEY separately")
-    if args.agent is not None and not work:
-        parser.error("--agent requires --mode or --role")
+    if args.agent is not None and not args.mode:
+        parser.error("--agent requires --mode")
     if args.agent is not None and not valid_token(args.agent, ID_RE):
         parser.error("invalid agent ID")
-    if not (recovery or work or lookup_spec):
+    if not (recovery or args.mode or lookup_spec):
         return snapshot(args.worktree)
     path = (args.worktree or "").removeprefix("path:")
     if not os.path.isabs(path) or args.worktree != "path:" + path:
@@ -566,10 +494,10 @@ def main(argv=None):
         return collect({"recovery": lambda: recover(path, args.recover.strip())})
     if args.dispatch:
         return collect({"assignment": lambda: assignment(path, args.dispatch)})
-    if work or lookup_spec:
-        task = secrets.token_hex(12) if args.new_task else key or None
+    if args.mode or lookup_spec:
+        task = secrets.token_hex(12) if args.new_task else key
         report = {}
-        if lookup_spec or args.role:
+        if lookup_spec:
             collect({"sharedArch": lambda: shared_arch(path, task)}, report)
         spec = report.get("sharedArch")
         if spec and args.new_task and spec["exists"]:
@@ -578,40 +506,28 @@ def main(argv=None):
             report["errors"] = {"sharedArch": "missing_spec"}
         elif spec and revision and revision != spec["revision"]:
             report["errors"] = {"sharedArch": "spec_revision_changed"}
-        if not work or (lookup_spec and "errors" in report):
+        if not args.mode or (lookup_spec and "errors" in report):
             return report
 
-        if args.mode:
-            report["mode"] = args.mode
-            if args.model:
-                report["resolved"] = {"agent": args.agent, "model": args.model,
-                                      "effort": args.effort, "modelSource": "explicit"}
-            elif not args.followup:
-                collect({"resolved": lambda: resolve_tier(path, args.agent, args.tier or "default")}, report)
-                if "errors" in report:
-                    return report
-            collect({"rules": lambda: work_rules(work, spec)}, report)
+        report["mode"] = args.mode
+        if args.model:
+            report["resolved"] = {"agent": args.agent, "model": args.model,
+                                  "effort": args.effort, "modelSource": "explicit"}
+        elif not args.followup:
+            collect({"resolved": lambda: resolve_tier(path, args.agent, args.tier or "default")}, report)
             if "errors" in report:
                 return report
-            if args.followup:
-                report["rules"] = "This scope replaces all prior write permissions.\n" + report["rules"]
-                return report
-            queries = {}
-        else:
-            queries = {
-                "resolved": lambda: resolve_role(path, args.role, args.agent),
-                "rules": lambda: work_rules(work, spec),
-            }
+        collect({"rules": lambda: work_rules(args.mode, spec)}, report)
+        if "errors" in report:
+            return report
+        if args.followup:
+            report["rules"] = "This scope replaces all prior write permissions.\n" + report["rules"]
+            return report
 
         def installed():
             return [a["id"] for a in read("agent", "installed", *LOCAL)["agents"]]
 
-        if args.direct or args.mode:
-            queries["available"] = lambda: args.agent in installed()
-        else:
-            queries.update(installed=installed, quota=lambda: quotas(
-                read("account", "list")["rateLimits"], time.time() * 1000))
-        collect(queries, report)
+        collect({"available": lambda: args.agent in installed()}, report)
         if "resolved" in report:
             report["launchArgs"] = launch_args(report["resolved"])
         return report

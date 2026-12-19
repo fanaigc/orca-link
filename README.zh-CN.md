@@ -52,7 +52,7 @@ npx skills update orca-link -g
 
 只需给主控安装 Orca Link，并确保它能调用 Orca CLI。接任务的 Agent 需已安装并登录。派单会向目标提供商发送任务内容，可能消耗额度。
 
-**日常使用无需配置。** 权限边界（`readonly` / `spec` / `code`）与模型档位（`default` / `deep`）相互独立：可以先说“让 AGY 深入排查，只读”，再说“让刚才的 AGY 修复并补测试”，续接沿用原会话。需要自定义两档模型时，直接让主控查看或修改 [模型配置](references/lookup.md)（全局 `~/.config/orca-link/models.json` 或项目 `.orca-link.json`），会自动向 Orca 实时校验可用模型与 effort 档位。旧角色配置仍可用。
+**日常使用无需配置。** 权限边界（`readonly` / `spec` / `code`）与模型档位（`default` / `deep`）相互独立：可以先说“让 AGY 深入排查，只读”，再说“让刚才的 AGY 修复并补测试”，续接沿用原会话。需要自定义两档模型时，直接让主控查看或修改 [模型配置](references/lookup.md)（全局 `~/.config/orca-link/models.json` 或项目 `.orca-link.json`），会自动向 Orca 实时校验可用模型与 effort 档位。
 
 ## 40 秒演示：设计、评审写回、实现与跨对话续接
 
