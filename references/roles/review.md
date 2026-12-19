@@ -1,10 +1,9 @@
 # Role: Review
 
-- **Use for**: adversarial review of an architecture spec or actual code diff (prefer a different model family from the author when recommending).
-- **Placement & rights**: `--worktree current` so uncommitted files and shared specs are visible; strictly read-only, no code or spec edits, no ownership transfer.
-- **Brief rules**:
-  - Point directly to `sharedArch.path` (or explicit spec path) or the actual changed scope (committed + uncommitted + new files).
-  - Never include a suggested verdict.
-  - Bound reading to the target spec/diff and directly relevant interfaces so the review returns quickly without expiring coordinator cache.
-- **Required deliverable**: prioritized concrete flaws/defects, reproducible reasoning or counterexamples, concrete alternatives, and untested gaps.
-- **Return**: settle decisions with the user, then have the authorized blueprint writer (coordinator or architect) update the shared architecture file in place and remove superseded proposals so downstream roles see only the finalized truth (the reviewer stays read-only).
+Read only. Check the specified design or the actual diff (including staged,
+unstaged and new files) against the request, relevant interfaces and any linked
+contract. Identify the revision reviewed. If inputs are missing, ask for them.
+Return prioritized findings with location, counterexample, expected vs actual
+behavior and a concrete fix or replacement wording. Separate risks from proven
+defects. If none found, state what was checked and what remains untested.
+Do not edit the spec or code, approve a new decision or start a fix.

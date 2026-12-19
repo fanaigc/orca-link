@@ -5,10 +5,10 @@ from scripts.status import recover, workers
 
 
 class RecoveryTests(unittest.TestCase):
-    def resolve(self, links, *, scope="all", truncated=False, runs=None):
+    def resolve(self, links, *, scope="all", truncated=False, runs=None, same_title=False):
         rows = [dict(dispatchId=k, taskId="task_"+k, runId=(runs or {}).get(k, "run_a"))
                 for k in links]
-        tasks = [dict(id=r["taskId"], title="Refund" if i == 0 or runs else "repair")
+        tasks = [dict(id=r["taskId"], title="Refund" if i == 0 or runs or same_title else "repair")
                  for i, r in enumerate(rows)]
         def show(path, dispatch):
             return dict(next(r for r in rows if r["dispatchId"] == dispatch),
@@ -24,8 +24,14 @@ class RecoveryTests(unittest.TestCase):
     def test_follow_up_changes_title_and_task_id(self):
         self.assertEqual(self.resolve({"old": None, "new": "old"})["head"]["dispatchId"], "new")
 
+    def test_independent_chains_in_one_run(self):
+        links = {"refund": None, "order": None, "next": "refund", "other": "order"}
+        self.assertEqual(self.resolve(links)["head"]["dispatchId"], "next")
+        self.assertNotIn("head", self.resolve(links, same_title=True))
+        self.assertNotIn("head", self.resolve({"a": None, "b": None}, same_title=True))
+
     def test_ambiguous_or_incomplete_never_selects(self):
-        for links in ({"a": "missing"}, {"a": "b", "b": "a"}, {"a": None, "b": None},
+        for links in ({"a": "missing"}, {"a": "b", "b": "a"},
                       {"a": None, "b": "a", "c": "a"}, {"a": None, "b": "b"}):
             self.assertNotIn("head", self.resolve(links))
         self.assertNotIn("head", self.resolve({"a": None}, scope="bound"))

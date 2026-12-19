@@ -34,15 +34,25 @@ Then open a new chat. For removal and update checks, see the [skills commands](h
 
 ## More examples
 
+**The agent you ask coordinates.** Swap any of the names below. Start anywhere; no step automatically launches the next one.
+
 | Goal | Say |
 | --- | --- |
 | Investigate | Have Pi check the refund failure logs. Return locations and findings only. |
 | Design | Ask Codex to design idempotent refunds. No code changes yet. |
+| Review | Ask AGY to review the plan for concurrent refunds. Suggestions only. |
+| Revise | I accept the second suggestion. Have the same AGY apply it to the original plan. |
 | Implement | Have Pi implement the agreed plan in refunds only. Test duplicate requests. |
-| Review | Ask AGY to review the diff for concurrent refund bugs. |
 | Resume in a new chat | Find yesterday’s Pi refund task. Show me the match before taking over. |
 
-Only the agent you delegate from needs Orca Link and access to the Orca CLI. Install and sign in to the worker you want to use. Delegation shares task content with its provider and may consume quota.
+Questions, investigations and reviews return messages. A design for handoff goes into one shared spec, in the document you name or the local cache. Asking a reviewer to revise it makes them the new author. You can also skip the spec and delegate coding directly.
+
+Only the coordinator needs Orca Link and access to the Orca CLI. Install and sign in to the worker you want to use. Delegation shares task content with its provider and may consume quota.
+
+**No configuration required for ordinary work.** Ask for a deep investigation
+without granting edits, or have the same worker continue with just the changes.
+Optional `default` and `deep` [profiles](references/lookup.md) apply to new
+workers only. Existing role profiles remain supported.
 
 ## 42-second demo: parallel tasks, new chats, same workers
 

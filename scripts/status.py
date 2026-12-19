@@ -1,4 +1,4 @@
-"""Read-only local capacity or project-scoped Orca recovery. No chat bodies."""
+"""Read-only Orca capacity, assignment recovery and shared spec lookup. No chat bodies."""
 import argparse
 import hashlib
 import json
@@ -6,14 +6,18 @@ import math
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import time
 
 LOCAL = ("--environment", "local")
 ROLES = ("explore", "architect", "review", "implement")
-AGENT_SLOTS = ("default", *ROLES)
+TIERS = ("default", "deep")
+MODES = ("readonly", "spec", "code")
+AGENT_SLOTS = (*TIERS, *ROLES)
 ID_RE = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*")
+TASK_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 VALUE_RE = re.compile(r"[^\s\x00-\x1f\x7f]+")
 CLI = os.getenv("ORCA_CLI_COMMAND") or (
     "orca-dev" if os.getenv("ORCA_DEV_REPO_ROOT") else
@@ -87,8 +91,9 @@ def snapshot(worktree):
     return collect(queries)
 
 
-def collect(queries):
-    output = {}
+def collect(queries, output=None):
+    if output is None:
+        output = {}
     for name, query in queries.items():
         try:
             output[name] = query()
@@ -128,7 +133,7 @@ def workers(path, run):
     titles = {}
     if run and rows:
         tasks = read("orchestration", "task-list", *LOCAL, "--run", run)
-        titles = {t["id"]: t.get("title") for t in tasks["tasks"]}
+        titles = {t["id"]: (t.get("title") or t.get("task_title")) for t in tasks["tasks"]}
     items = []
     for row in rows[:10]:
         item = {k: row[k] for k in ("runId", "taskId", "dispatchId", "dispatchStatus")}
@@ -161,7 +166,7 @@ def recover(path, topic):
         tasks = read("orchestration", "task-list", *LOCAL, "--run", run)
         incomplete |= bool((tasks.get("page") or {}).get("hasMore")
                            or (tasks.get("page") or {}).get("nextCursor"))
-        titles = {t["id"]: t.get("title") or "" for t in tasks["tasks"]}
+        titles = {t["id"]: t.get("title") or t.get("task_title") or "" for t in tasks["tasks"]}
         for row in rows:
             if row["runId"] != run:
                 continue
@@ -195,22 +200,26 @@ def recover(path, topic):
         if any(item[k] != row[k] for k in ("runId", "taskId")):
             raise RuntimeError("assignment_changed")
         chain.append(item)
-    parents = {item["followUpOf"] for item in chain if item["followUpOf"]}
-    heads = [item for item in chain if item["dispatchId"] not in parents]
-    if len(heads) == 1:
-        unseen = {item["dispatchId"]: item for item in chain}
-        current = heads[0]
+    # Independent assignments can share a Run. Identify a chain by ancestry,
+    # not by terminal or the last row. Incomplete or cyclic ancestry is unsafe.
+    by_id = {item["dispatchId"]: item for item in chain}
+    if len(by_id) != len(chain):
+        return result
+    roots = {}
+    for dispatch in by_id:
+        current, seen = dispatch, set()
         while current:
-            current = unseen.pop(current["dispatchId"], None)
-            if current is None:
+            if current in seen or current not in by_id:
                 return result
-            parent = current["followUpOf"]
-            if not parent:
-                break
-            current = unseen.get(parent)
-            if not current:
-                return result
-        if not unseen:
+            seen.add(current)
+            roots[dispatch] = current
+            current = by_id[current]["followUpOf"]
+    matches = {roots[item["dispatchId"]] for item in candidates}
+    if len(matches) == 1:
+        parents = {item["followUpOf"] for item in chain}
+        heads = [item for key, item in by_id.items()
+                 if roots[key] in matches and key not in parents]
+        if len(heads) == 1:
             if heads[0].get("status") == "failed":
                 result["hint"] = "Latest dispatch failed; inspect candidates before retrying."
                 return result
@@ -257,8 +266,30 @@ def valid_token(value, pattern=VALUE_RE):
             and not value.startswith("-") and bool(pattern.fullmatch(value)))
 
 
+def spec_revision(path):
+    """Identify a particular handoff, not its approval. Never return its text."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(mode):
+        raise RuntimeError("expected_regular_spec_file")
+    digest = hashlib.sha256()
+    nonblank = False
+    with open(path, "rb") as spec:
+        for line in spec:
+            text = line.decode("utf-8-sig")
+            if "\x00" in text:
+                raise RuntimeError("invalid_spec_text")
+            nonblank |= bool(text.strip())
+            digest.update(line)
+    if not nonblank:
+        raise RuntimeError("empty_spec")
+    return digest.hexdigest()[:12]
+
+
 def shared_arch(path, task=None):
-    if task is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", task):
+    if task is not None and not TASK_RE.fullmatch(task):
         raise ValueError("invalid task key")
     norm = os.path.realpath(path)
     # Linked checkouts share Git metadata; ignore the caller's repository overrides.
@@ -277,8 +308,36 @@ def shared_arch(path, task=None):
     digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
     cache_home = ((os.environ.get("XDG_CACHE_HOME") or "").strip()
                   or os.path.join(os.path.expanduser("~"), ".cache"))
-    arch_path = os.path.join(cache_home, "orca-link", f"{slug}-{digest}", *([] if task is None else ["tasks", task]), "arch.md")
-    return {"task": task, "path": arch_path, "exists": os.path.isfile(arch_path)}
+    root = os.path.join(cache_home, "orca-link", f"{slug}-{digest}")
+    if task is None:
+        # Compatibility only: don't read an unrelated legacy design.
+        legacy = os.path.join(root, "arch.md")
+        return {"task": None, "path": legacy, "exists": os.path.isfile(legacy)}
+    arch_path = os.path.join(root, "tasks", task, "arch.md")
+    revision = spec_revision(arch_path)
+    return {"task": task, "path": arch_path, "exists": revision is not None,
+            "revision": revision}
+
+
+def work_rules(role, spec):
+    """A worker can receive these instructions without installing the skill."""
+    root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    folder = "modes" if role in MODES else "roles"
+    with open(os.path.join(root, "references", folder, role + ".md"), encoding="utf-8") as guide:
+        rules = guide.read().strip()
+    if not spec or not spec["task"]:
+        return rules
+    reference = spec["task"]
+    if spec["exists"]:
+        reference += "@" + spec["revision"]
+        access = "revise only as assigned" if role in ("architect", "spec") else "spec read only"
+        access += "; check SHA-256 prefix first, ask on mismatch"
+    else:
+        access = "create file and parent dirs as needed; never overwrite"
+    path = json.dumps(spec["path"], ensure_ascii=False)
+    if role in ("architect", "spec"):
+        access += "; after saving report KEY@REV using the first 12 SHA-256 hex digits"
+    return f"{rules}\nSpec: {reference} {path} ({access})."
 
 
 def validate_config_data(raw, scope, path=None):
@@ -372,6 +431,17 @@ def load_profile_config(project_path=None):
     return merged_defaults, merged_agents
 
 
+def launch_args(profile):
+    """Render a new Orca launch without changing the requested profile."""
+    model, effort = profile["model"], profile["effort"]
+    if not model:
+        return []
+    # Orca 1.4.313 rejects separate AGY --effort xhigh but accepts this exact ID.
+    if (profile["agent"], model, effort) == ("antigravity", "gemini-4-neon", "xhigh"):
+        return ["--model", "gemini-4-neon-xhigh"]
+    return ["--model", model] + (["--effort", effort] if effort else [])
+
+
 def resolve_role(path, role, agent=None):
     merged_defaults, merged_agents = load_profile_config(path)
     if agent:
@@ -405,35 +475,87 @@ def resolve_role(path, role, agent=None):
     }
 
 
+def resolve_tier(path, agent, tier):
+    """New launches only. Never substitute another agent or a weaker tier."""
+    _, agents = load_profile_config(path)
+    slots = agents.get(agent, {})
+    entry = slots.get(tier)
+    source = "agent_default"
+    if entry:
+        profile, scope = entry
+        source = f"{scope}:agents.{agent}.{tier}"
+    elif tier == "deep":
+        design, review = slots.get("architect"), slots.get("review")
+        if not design or not review:
+            raise RuntimeError("deep_not_configured")
+        if design[0] != review[0]:
+            raise RuntimeError("ambiguous_legacy_deep")
+        profile = design[0]
+        source = "legacy:architect+review"
+    else:
+        profile = {"model": None, "effort": None}
+    return {"agent": agent, "tier": tier, "modelSource": source, **profile}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--worktree", help="Local selector; recovery needs path:/absolute/project")
-    parser.add_argument("--agent", help="Target Orca agent ID (only with --role)")
+    parser.add_argument("--agent", help="Target Orca agent ID")
+    parser.add_argument("--direct", action="store_true", help="Named local launch: include role rules, skip account lookup")
     tasks = parser.add_mutually_exclusive_group()
-    tasks.add_argument("--task", help="Reuse an architecture task key")
-    tasks.add_argument("--new-task", action="store_true", help="Generate an isolated blueprint key")
+    tasks.add_argument("--task", metavar="KEY[@REV]", help="Look up a spec or require a specific revision; offline without a launch")
+    tasks.add_argument("--new-task", action="store_true", help="Plan an isolated spec path without creating files")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--recover", help="Match a task title and verify its dispatch chain without binding")
     mode.add_argument("--find", help="Find old chats and recent project workers; not a routing decision")
     mode.add_argument("--run", help="Match task titles to dispatches in one Run")
     mode.add_argument("--dispatch", help="Check a known assignment and its model evidence")
     mode.add_argument("--role", choices=ROLES, help="Resolve role profile, shared spec path, and capacity")
+    mode.add_argument("--mode", choices=MODES, help="Work boundary, independent of model choice")
+    parser.add_argument("--tier", choices=TIERS, help="New worker profile (default: default)")
+    parser.add_argument("--model", help="Explicit model for one new worker instead of a tier")
+    parser.add_argument("--effort", help="Explicit effort with --model")
+    parser.add_argument("--followup", action="store_true", help="Offline rules only; preserve worker settings")
     args = parser.parse_args(argv)
+    work = args.mode or args.role
+    if args.model is not None:
+        if not args.mode or args.tier or args.followup or not valid_token(args.model):
+            parser.error("use a valid --model with --mode instead of --tier for a new worker")
+    if args.effort is not None and (not args.model or not valid_token(args.effort)):
+        parser.error("a valid --effort requires --model")
+    if args.followup and (not args.mode or args.agent or args.direct or args.tier):
+        parser.error("--followup requires --mode without launch options")
+    if args.tier and not args.mode:
+        parser.error("--tier requires --mode")
+    if args.mode and not (args.followup or args.agent):
+        parser.error("choose --agent or --followup")
+    if args.direct and not (work and args.agent):
+        parser.error("--direct requires a mode or role and --agent")
     if args.worktree is not None and (not args.worktree.strip() or args.worktree.startswith("-")):
         parser.error("invalid worktree selector")
-    if (args.task is not None or args.new_task) and not args.role:
-        parser.error("task selection requires --role")
-    if args.task is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", args.task):
-        parser.error("invalid task key")
-    if args.agent is not None and args.role is None:
-        parser.error("--agent requires --role")
+    lookup_spec = args.task is not None or args.new_task
+    recovery = any(v is not None for v in (args.recover, args.find, args.run, args.dispatch))
+    if lookup_spec and recovery:
+        parser.error("spec selection cannot be combined with recovery")
+    if args.new_task and work not in (None, "architect", "spec"):
+        parser.error("--new-task is for design handoffs; use --task KEY for an existing spec")
+    key, separator, revision = (args.task or "").partition("@")
+    if args.task is not None:
+        if not TASK_RE.fullmatch(key):
+            parser.error("invalid task key")
+        if separator and not re.fullmatch(r"[0-9a-f]{12}", revision):
+            parser.error("invalid spec revision")
+    if args.mode and args.task and not revision:
+        parser.error("pin the spec with --task KEY@REV; inspect --task KEY separately")
+    if args.agent is not None and not work:
+        parser.error("--agent requires --mode or --role")
     if args.agent is not None and not valid_token(args.agent, ID_RE):
         parser.error("invalid agent ID")
-    if args.recover is None and args.find is None and args.run is None and args.dispatch is None and args.role is None:
+    if not (recovery or work or lookup_spec):
         return snapshot(args.worktree)
     path = (args.worktree or "").removeprefix("path:")
     if not os.path.isabs(path) or args.worktree != "path:" + path:
-        parser.error("recovery requires --worktree path:/absolute/project")
+        parser.error("provide --worktree path:/absolute/project")
     path = norm_path(path)
     for value in (args.run, args.dispatch):
         if value is not None and not ID_RE.fullmatch(value):
@@ -444,13 +566,55 @@ def main(argv=None):
         return collect({"recovery": lambda: recover(path, args.recover.strip())})
     if args.dispatch:
         return collect({"assignment": lambda: assignment(path, args.dispatch)})
-    if args.role:
-        return collect({
-            "resolved": lambda: resolve_role(path, args.role, args.agent),
-            "sharedArch": lambda: shared_arch(path, secrets.token_hex(12) if args.new_task else args.task),
-            "installed": lambda: [a["id"] for a in read("agent", "installed", *LOCAL)["agents"]],
-            "quota": lambda: quotas(read("account", "list")["rateLimits"], time.time() * 1000),
-        })
+    if work or lookup_spec:
+        task = secrets.token_hex(12) if args.new_task else key or None
+        report = {}
+        if lookup_spec or args.role:
+            collect({"sharedArch": lambda: shared_arch(path, task)}, report)
+        spec = report.get("sharedArch")
+        if spec and args.new_task and spec["exists"]:
+            report["errors"] = {"sharedArch": "spec_key_in_use"}
+        elif spec and args.task and not spec["exists"]:
+            report["errors"] = {"sharedArch": "missing_spec"}
+        elif spec and revision and revision != spec["revision"]:
+            report["errors"] = {"sharedArch": "spec_revision_changed"}
+        if not work or (lookup_spec and "errors" in report):
+            return report
+
+        if args.mode:
+            report["mode"] = args.mode
+            if args.model:
+                report["resolved"] = {"agent": args.agent, "model": args.model,
+                                      "effort": args.effort, "modelSource": "explicit"}
+            elif not args.followup:
+                collect({"resolved": lambda: resolve_tier(path, args.agent, args.tier or "default")}, report)
+                if "errors" in report:
+                    return report
+            collect({"rules": lambda: work_rules(work, spec)}, report)
+            if "errors" in report:
+                return report
+            if args.followup:
+                report["rules"] = "This scope replaces all prior write permissions.\n" + report["rules"]
+                return report
+            queries = {}
+        else:
+            queries = {
+                "resolved": lambda: resolve_role(path, args.role, args.agent),
+                "rules": lambda: work_rules(work, spec),
+            }
+
+        def installed():
+            return [a["id"] for a in read("agent", "installed", *LOCAL)["agents"]]
+
+        if args.direct or args.mode:
+            queries["available"] = lambda: args.agent in installed()
+        else:
+            queries.update(installed=installed, quota=lambda: quotas(
+                read("account", "list")["rateLimits"], time.time() * 1000))
+        collect(queries, report)
+        if "resolved" in report:
+            report["launchArgs"] = launch_args(report["resolved"])
+        return report
     queries = {"workers": lambda: workers(path, args.run)}
     if args.find is not None:
         if not args.find.strip() or args.find.startswith("-"):

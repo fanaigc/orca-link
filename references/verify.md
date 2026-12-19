@@ -13,7 +13,8 @@
   index changes or object writes for verification. Prefer a focused independent
   probe over rerunning the whole suite without a reason.
 - A useful failure report is: location, minimal input, expected, actual, and
-  how to reproduce. Distinguish observed defects from hypotheses. Batch proven
+  how to reproduce. Never call a failure pre-existing without baseline evidence.
+  Distinguish observed defects from hypotheses. Batch proven
   defects into one authorized follow-up for the same author; request a regression
   and fix, not a rewrite. Check the failing case plus affected neighbors.
   If no new evidence emerges, identify the missing decision instead of looping.

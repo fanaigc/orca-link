@@ -285,7 +285,7 @@ class RoleResolutionTests(unittest.TestCase):
                     self.assertEqual(report["installed"], ["codex"])
 
                 self.write_json(cfg_file, {
-                    "agents": {"codex": {"deep": {"model": "secret-val", "effort": "high"}}},
+                    "agents": {"codex": {"ultra": {"model": "secret-val", "effort": "high"}}},
                 })
                 read.side_effect = [{"agents": [{"id": "codex"}]}, {"rateLimits": {}}]
                 slot_err = main(["--worktree", f"path:{proj}", "--role", "architect"])
@@ -293,8 +293,8 @@ class RoleResolutionTests(unittest.TestCase):
                 self.assertEqual(err["code"], "invalid_global_config_slot")
                 self.assertEqual(err["path"], str(cfg_file))
                 self.assertEqual(err["agent"], "codex")
-                self.assertEqual(err["slot"], "deep")
-                self.assertEqual(err["allowedSlots"], ["default", "explore", "architect", "review", "implement"])
+                self.assertEqual(err["slot"], "ultra")
+                self.assertEqual(err["allowedSlots"], ["default", "deep", "explore", "architect", "review", "implement"])
                 self.assertNotIn("secret-val", str(slot_err))
 
                 self.write_json(cfg_file, {
@@ -318,3 +318,54 @@ class RoleResolutionTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     main(args)
         read.assert_not_called()
+
+
+class DirectTests(unittest.TestCase):
+    @patch("scripts.status.read")
+    def test_named_skips_accounts_preserves_role(self, read):
+        read.return_value = {"agents": [{"id": "pi"}, {"id": "other"}]}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
+            args = ["--worktree", "path:" + tmp, "--role", "implement", "--direct", "--agent"]
+            report = main(args + ["pi"])
+            self.assertTrue(report["available"])
+            self.assertEqual(report["resolved"]["agent"], "pi")
+            self.assertIn("# Role: Implement", report["rules"])
+            self.assertNotIn("quota", report)
+            self.assertNotIn("installed", report)
+            read.assert_called_once_with("agent", "installed", "--environment", "local")
+            self.assertFalse(main(args + ["unknown"])["available"])
+            read.side_effect = RuntimeError("offline")
+            self.assertEqual(main(args + ["pi"])["errors"], {"available": "offline"})
+
+    def test_direct_requires_explicit_role_and_agent(self):
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            main(["--worktree", "path:/tmp", "--role", "review", "--direct"])
+
+
+class LaunchArgsTests(unittest.TestCase):
+    @patch("scripts.status.read")
+    def test_neon_xhigh_only_changes_launch_flags(self, read):
+        read.return_value = {"agents": [{"id": "antigravity"}], "rateLimits": {}}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
+            profile = {"model": "gemini-4-neon", "effort": "xhigh"}
+            config = Path(tmp) / ".orca-link.json"
+            data = json.dumps({"agents": {"antigravity": {"review": profile}}})
+            config.write_text(data)
+            args = ["--worktree", "path:" + tmp, "--role", "review", "--agent", "antigravity"]
+            for flags in ([], ["--direct"]):
+                report = main(args + flags)
+                self.assertEqual(report["launchArgs"], ["--model", "gemini-4-neon-xhigh"])
+                self.assertEqual({k: report["resolved"][k] for k in profile}, profile)
+            self.assertEqual(config.read_text(), data)
+
+    def test_no_cross_provider_rewrite_or_guessed_suffix(self):
+        from scripts.status import launch_args
+
+        for agent, model, effort in (("codex", "gemini-4-neon", "xhigh"),
+                                     ("antigravity", "gemini-4-carbon", "xhigh"),
+                                     ("antigravity", "gemini-4-neon", "low")):
+            self.assertEqual(launch_args(dict(agent=agent, model=model, effort=effort)),
+                             ["--model", model, "--effort", effort])
+        self.assertEqual(launch_args(dict(agent="pi", model=None, effort=None)), [])
+        self.assertEqual(launch_args(dict(agent="antigravity", model="gemini-4-neon-xhigh",
+                                          effort=None)), ["--model", "gemini-4-neon-xhigh"])

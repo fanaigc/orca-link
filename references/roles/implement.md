@@ -1,7 +1,10 @@
 # Role: Implement
 
-- **Use for**: coherent multi-file or multi-iteration implementation and test loops under a single writer.
-- **Granularity check**: if the edit is tiny (1-2 files, a few lines) and the coordinator already holds warm context, note once that staying local avoids cold-start and cache-miss overhead unless the user still wants delegation (mute if dismissed).
-- **Placement & continuity**: default `--worktree current` when the coordinator waits; use `new-child` only for parallel non-overlapping work or dirty-tree isolation. On follow-up to the same worker, send deltas to the existing Dispatch rather than cold-restarting just to swap models.
-- **Brief rules**: point to the finalized shared architecture file (exclude superseded designs and debate), explicit scope, exclusions, work to preserve, and executable acceptance/counterexample checks.
-- **Worker rules & return**: ask for the simplest conforming change, focused tests while iterating, relevant project checks before return, preserved unrelated edits, and no commits/pushes unless requested. Verify the actual diff and run the riskiest counterexample per [verification](../verify.md); batch confirmed defects into one follow-up to the same Dispatch (regression test first, then fix).
+Use the brief directly, or read the linked agreed revision before editing.
+If a required decision is missing, changed or contradicted by the code, report
+the conflict and ask. The design itself stays read-only.
+Write only the assigned code, tests or product docs. Preserve unrelated edits.
+Make the smallest conforming change. For a bug, reproduce it first if possible.
+Run focused tests, a discriminating negative case and relevant project checks.
+Return changed paths, the design revision used if any, observed results and
+remaining gaps. No commits, pushes or deployments unless authorized.

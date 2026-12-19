@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from scripts.status import ROLES, validate_config_data
+from scripts.status import MODES, TIERS, ROLES, validate_config_data
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,7 +80,7 @@ class PackageTests(unittest.TestCase):
         commands = [
             "status", "worktree current", "agent installed", "agent models", "search",
             "orchestration worker-list", "orchestration task-list", "orchestration worker-show",
-            "orchestration worker-start", "orchestration send",
+            "orchestration brief", "orchestration worker-start", "orchestration send",
             "orchestration run-show", "orchestration run-use",
         ]
         for command in commands:
@@ -103,7 +103,9 @@ class PackageTests(unittest.TestCase):
 
         example = json.loads((ROOT / "config/models.example.json").read_text(encoding="utf-8"))
         defaults, agents = validate_config_data(example, "example")
-        self.assertEqual(set(defaults), set(ROLES))
-        for agent_id in defaults.values():
-            self.assertIn(agent_id, agents)
-            self.assertIn("default", agents[agent_id])
+        self.assertFalse(defaults)
+        self.assertTrue(agents)
+        for slots in agents.values():
+            self.assertEqual(set(slots), set(TIERS))
+        for mode in MODES:
+            self.assertTrue((ROOT / "references/modes" / f"{mode}.md").read_text().strip())

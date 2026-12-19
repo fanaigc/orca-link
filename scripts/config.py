@@ -1,4 +1,4 @@
-"""Inspect local Orca agents/models and atomically edit validated role profiles."""
+"""Inspect local Orca agents/models and atomically edit validated tier and legacy role profiles."""
 import argparse
 import json
 import os
@@ -397,7 +397,7 @@ def build_parser():
     p_set.add_argument("--scope", choices=("global", "project"), default="global")
     p_set.add_argument("--worktree", help="Required path:/absolute/project for --scope project")
     p_set.add_argument("--agent", required=True, help="Target Orca agent ID")
-    p_set.add_argument("--slot", choices=st.AGENT_SLOTS, help="Agent slot (default or role)")
+    p_set.add_argument("--slot", choices=st.AGENT_SLOTS, help="Agent slot (default, deep or legacy role)")
     p_set.add_argument("--model", help="Provider model ID")
     effort_group = p_set.add_mutually_exclusive_group()
     effort_group.add_argument("--effort", help="Effort/thinking level")

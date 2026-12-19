@@ -1,9 +1,7 @@
 # Role: Explore
 
-- **Use for**: log inspection, caller tracing, or broad repo lookups without polluting coordinator context.
-- **Placement & rights**: `--worktree current`; read-only, no code edits, no ownership transfer.
-- **Brief rules**:
-  - Bound searches to the named logs, modules, or directories; avoid repo-wide wandering.
-  - Forbid pasting raw log excerpts or long code blocks into the reply.
-  - Require a compact structured response: `path:line`, key timeline/findings, and open uncertainties.
-- **Return**: absorb findings into the coordinator session and stop; keep small follow-up fixes local in the coordinator's warm cache.
+Read only. Investigate the named logs, code or callers; consult a linked spec
+only for relevant expectations. Trace the decisive path, not the entire repo.
+Return a concise message: finding, supporting path:line or event, what would
+disprove it and what remains unknown. Separate observation from inference.
+No raw log dumps, edits, new documents or unsolicited fixes.

@@ -104,7 +104,7 @@ class ConfigHelperTests(unittest.TestCase):
 
                 global_cfg = cfg_home / "orca-link" / "models.json"
                 self.write_json(global_cfg, {
-                    "agents": {"pi": {"deep": {"model": "secret-model", "effort": "max"}}},
+                    "agents": {"pi": {"ultra": {"model": "secret-model", "effort": "max"}}},
                 })
                 bad_slot = config.main(["show", "--worktree", f"path:{proj}"])
                 self.assertFalse(bad_slot["ok"])
@@ -112,8 +112,8 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertEqual(err["code"], "invalid_global_config_slot")
                 self.assertEqual(err["path"], str(global_cfg))
                 self.assertEqual(err["agent"], "pi")
-                self.assertEqual(err["slot"], "deep")
-                self.assertEqual(err["allowedSlots"], ["default", "explore", "architect", "review", "implement"])
+                self.assertEqual(err["slot"], "ultra")
+                self.assertEqual(err["allowedSlots"], ["default", "deep", "explore", "architect", "review", "implement"])
                 self.assertNotIn("secret-model", str(bad_slot))
 
     @patch("scripts.status.read")
@@ -246,7 +246,7 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertEqual(global_file.read_text(encoding="utf-8"), "{corrupt")
 
                 self.write_json(global_file, {
-                    "agents": {"codex": {"deep": {"model": "secret-model"}}},
+                    "agents": {"codex": {"ultra": {"model": "secret-model"}}},
                 })
                 slot_failed = config.main([
                     "set", "--agent", "codex", "--slot", "default",
@@ -256,8 +256,8 @@ class ConfigHelperTests(unittest.TestCase):
                 self.assertEqual(slot_failed["error"], "invalid_global_config_slot")
                 self.assertEqual(slot_failed["path"], str(global_file))
                 self.assertEqual(slot_failed["agent"], "codex")
-                self.assertEqual(slot_failed["slot"], "deep")
-                self.assertEqual(slot_failed["allowedSlots"], ["default", "explore", "architect", "review", "implement"])
+                self.assertEqual(slot_failed["slot"], "ultra")
+                self.assertEqual(slot_failed["allowedSlots"], ["default", "deep", "explore", "architect", "review", "implement"])
                 self.assertNotIn("secret-model", str(slot_failed))
 
     @patch("scripts.status.read")
